@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, activityPeople, appState, calendarEvents, companies, contacts, deals, people, taskPeople, tasks } from "@/db/schema";
+import { activities, activityPeople, appState, calendarEvents, companies, contacts, deals, people, productionDays, taskPeople, tasks } from "@/db/schema";
 import type { Stage } from "@/db/schema";
 import { addDaysIso, todayIso } from "./format";
 import { changeStage } from "./pipeline";
@@ -22,6 +22,8 @@ const REVIEW_DAYS = 3;
 // Nicht festgehaltene Termine werden danach aufgeräumt
 const KEEP_DAYS = 30;
 const STATE_KEY = "calendar_read_at";
+const berlinDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
+const berlinDate = (d: Date) => berlinDay.format(d);
 
 // Outlook liefert Uhrzeiten in Berliner Ortszeit (siehe Prefer-Kopf); daraus den echten Zeitpunkt machen
 const offsetFormat = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Berlin", timeZoneName: "shortOffset" });
@@ -133,18 +135,29 @@ export async function syncAppointments(): Promise<SyncAppointmentsResult> {
   const existing = new Map(
     (await db.select().from(calendarEvents).where(and(eq(calendarEvents.mailbox, mailbox), lt(calendarEvents.startAt, to), gte(calendarEvents.endAt, from)))).map((r) => [r.graphId, r]),
   );
-  const dealIds = [...new Set(visible.map(productionDealId).filter((x): x is number => x !== null))];
-  const knownDeals = new Set(dealIds.length ? (await db.select({ id: deals.id }).from(deals).where(inArray(deals.id, dealIds))).map((d) => d.id) : []);
+  // Eigene Produktionstermine: an der gespeicherten Outlook-ID erkannt, sonst am Link im Text
+  const ownEvents = new Map<string, number>([
+    ...(await db.select({ id: productionDays.eventId, dealId: productionDays.dealId }).from(productionDays).where(isNotNull(productionDays.eventId))).map(
+      (r) => [r.id!, r.dealId] as const,
+    ),
+    ...(await db.select({ id: deals.calendarEventId, dealId: deals.id }).from(deals).where(isNotNull(deals.calendarEventId))).map((r) => [r.id!, r.dealId] as const),
+  ]);
+  const productionOf = (e: GraphEvent) => ownEvents.get(e.id) ?? productionDealId(e);
+  const dealIds = [...new Set(visible.map(productionOf).filter((x): x is number => x !== null))];
+  const dealCompanies = new Map(
+    dealIds.length ? (await db.select({ id: deals.id, companyId: deals.companyId }).from(deals).where(inArray(deals.id, dealIds))).map((d) => [d.id, d.companyId]) : [],
+  );
 
   let changed = false;
   // Produktionstermine, die in Outlook von „Mit Vorbehalt“ auf „Gebucht“ gestellt wurden
   const bookedInOutlook = new Set<number>();
   for (const e of visible) {
     const attendees = externalAttendees(e);
-    const prodDeal = productionDealId(e);
-    const dealId = prodDeal !== null && knownDeals.has(prodDeal) ? prodDeal : null;
+    const prodDeal = productionOf(e);
+    const dealId = prodDeal !== null && dealCompanies.has(prodDeal) ? prodDeal : null;
     const old = existing.get(e.id);
-    const match = dealId || old?.manual ? null : await matchAttendees(attendees);
+    // Produktionstermin: Firma des Vorgangs; sonst aus den Teilnehmern (außer von Hand zugeordnet)
+    const match = dealId ? { companyId: dealCompanies.get(dealId)!, personId: null } : old?.manual ? null : await matchAttendees(attendees);
     const fields = {
       subject: (e.subject?.trim() || "(ohne Betreff)").slice(0, 500),
       startAt: fromBerlin(e.start.dateTime),
@@ -172,6 +185,10 @@ export async function syncAppointments(): Promise<SyncAppointmentsResult> {
     });
     changed ||= differs;
     await db.update(calendarEvents).set({ ...fields, seenAt: runStart }).where(eq(calendarEvents.id, old.id));
+    // Früher nicht als Produktionstermin erkannt und schon in der Zeitleiste der Firma: Eintrag in den Vorgang holen
+    if (dealId && !old.dealId && old.activityId) {
+      await db.update(activities).set({ dealId }).where(and(eq(activities.id, old.activityId), isNull(activities.dealId)));
+    }
   }
 
   for (const dealId of bookedInOutlook) {
@@ -314,22 +331,20 @@ export async function nextAppointment(by: { companyId: number } | { personId: nu
 
 export type ReviewItem = Appointment & { projects: { id: number; title: string }[] };
 
-// „Wie war der Call?“: vergangene Kundentermine der letzten Tage ohne Antwort
+// Produktion läuft noch: danach („Erledigt“ und später) wird nach dem Termin nicht mehr gefragt
+const REVIEW_STAGES: Stage[] = ["beauftragt", "bearbeitung"];
+
+// „Wie war der Call?“: vergangene Kundentermine der letzten Tage ohne Antwort; dazu je Produktion der letzte Drehtag
 export async function reviewQuestions(): Promise<ReviewItem[]> {
+  const since = new Date(Date.now() - REVIEW_DAYS * 86_400_000);
   const rows = await db
     .select()
     .from(calendarEvents)
-    .where(
-      and(
-        isNotNull(calendarEvents.companyId),
-        isNull(calendarEvents.dealId),
-        isNull(calendarEvents.reviewedAt),
-        eq(calendarEvents.logged, true),
-        gte(calendarEvents.endAt, new Date(Date.now() - REVIEW_DAYS * 86_400_000)),
-      ),
-    )
+    .where(and(isNotNull(calendarEvents.companyId), isNull(calendarEvents.reviewedAt), gte(calendarEvents.endAt, since), lte(calendarEvents.endAt, new Date())))
     .orderBy(asc(calendarEvents.startAt));
-  const items = await withNames(rows);
+  const customer = rows.filter((r) => !r.dealId && r.logged);
+  const production = await lastProductionDays(rows.filter((r) => r.dealId));
+  const items = await withNames([...customer, ...production].sort((a, b) => a.startAt.getTime() - b.startAt.getTime()));
   const companyIds = [...new Set(items.map((i) => i.companyId!))];
   const open = companyIds.length
     ? await db
@@ -338,7 +353,32 @@ export async function reviewQuestions(): Promise<ReviewItem[]> {
         .where(and(inArray(deals.companyId, companyIds), notInArray(deals.stage, ["bezahlt", "verloren"])))
         .orderBy(sql`${deals.stageChangedAt} desc`)
     : [];
-  return items.map((i) => ({ ...i, projects: open.filter((d) => d.companyId === i.companyId).map(({ id, title }) => ({ id, title })) }));
+  // Produktionstermin: gehört schon zum Vorgang, keine Auswahl
+  return items.map((i) => ({ ...i, projects: i.dealId ? [] : open.filter((d) => d.companyId === i.companyId).map(({ id, title }) => ({ id, title })) }));
+}
+
+// Von den Produktionsterminen nur der letzte Drehtag eines Vorgangs, solange die Produktion läuft
+async function lastProductionDays(rows: (typeof calendarEvents.$inferSelect)[]) {
+  const dealIds = [...new Set(rows.map((r) => r.dealId!))];
+  if (!dealIds.length) return [];
+  const running = new Set(
+    (await db.select({ id: deals.id }).from(deals).where(and(inArray(deals.id, dealIds), inArray(deals.stage, REVIEW_STAGES)))).map((d) => d.id),
+  );
+  const lastDay = new Map(
+    (await db.select({ dealId: productionDays.dealId, day: sql<string>`max(${productionDays.day})` }).from(productionDays).where(inArray(productionDays.dealId, dealIds)).groupBy(productionDays.dealId)).map(
+      (r) => [r.dealId, String(r.day).slice(0, 10)],
+    ),
+  );
+  const later = await db
+    .select({ dealId: calendarEvents.dealId, endAt: calendarEvents.endAt })
+    .from(calendarEvents)
+    .where(inArray(calendarEvents.dealId, dealIds));
+  return rows.filter((r) => {
+    if (!running.has(r.dealId!)) return false;
+    const day = berlinDate(r.startAt);
+    if ((lastDay.get(r.dealId!) ?? day) > day) return false;
+    return !later.some((l) => l.dealId === r.dealId && l.endAt.getTime() > r.endAt.getTime());
+  });
 }
 
 // Firma von Hand zuordnen; Person nur, wenn ein Teilnehmer ein bekannter Kontakt dieser Firma ist
@@ -355,11 +395,12 @@ export async function assignAppointment(eventId: number, companyId: number | nul
 export async function reviewAppointment(eventId: number, answer: { note?: string; dealId?: number | null; followUp?: string | null }) {
   const [row] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, eventId));
   if (!row) return;
-  const dealId = answer.dealId && row.companyId
+  // Produktionstermin: immer sein Vorgang; sonst der gewählte Vorgang derselben Firma
+  const dealId = row.dealId ?? (answer.dealId && row.companyId
     ? ((await db.select({ id: deals.id }).from(deals).where(and(eq(deals.id, answer.dealId), eq(deals.companyId, row.companyId))))[0]?.id ?? null)
-    : null;
+    : null);
   const note = answer.note?.trim();
-  if (note || dealId) {
+  if (note || (dealId && !row.dealId)) {
     const [activity] = row.activityId ? await db.select().from(activities).where(eq(activities.id, row.activityId)) : [];
     if (activity) {
       await db
@@ -381,6 +422,8 @@ export async function reviewAppointment(eventId: number, answer: { note?: string
       dueDate: answer.followUp,
       companyId: row.companyId,
       dealId,
+      // nach einem Produktionstermin: entfällt, sobald der Vorgang auf „Erledigt“ geht
+      ...(row.dealId && { kind: "produktion" as const }),
     });
     if (row.personId) await db.insert(taskPeople).values({ taskId: task.insertId, personId: row.personId });
   }

@@ -49,8 +49,8 @@ export default async function StartPage() {
     appointmentsStale(),
     companyOptions(),
   ]);
-  const forecastMax = Math.max(1, forecast.overdue.sum, ...forecast.weeks.map((w) => w.sum));
-  const forecastNet = forecast.overdue.net || forecast.weeks.some((w) => w.net);
+  const forecastMax = Math.max(1, forecast.overdue.sum, forecast.later.sum, ...forecast.weeks.map((w) => w.sum));
+  const forecastNet = forecast.total.net;
   const now = new Date();
   const name = firstNameOf(await displayName(user));
   const sub = dayLine(now, {
@@ -104,7 +104,8 @@ export default async function StartPage() {
               <li key={r.id} className="border-t border-line-soft px-5 py-4 first:border-t-0">
                 <AppointmentReview
                   id={r.id}
-                  title={`${r.subject} · ${[r.companyName, r.personName].filter(Boolean).join(", ")}`}
+                  // Produktionstermin: Firma steht schon im Betreff
+                  title={r.dealId ? r.subject : `${r.subject} · ${[r.companyName, r.personName].filter(Boolean).join(", ")}`}
                   when={whenDe(r.startAt, r.allDay)}
                   projects={r.projects}
                   today={todayIso()}
@@ -217,13 +218,23 @@ export default async function StartPage() {
           title="Geldeingang erwartet"
           aside={<Link href="/vorgaenge?ansicht=tabelle&phase=rechnung" className="text-[13px] text-muted">Offene Rechnungen</Link>}
         >
-          {forecast.overdue.count + forecast.weeks.reduce((s, w) => s + w.count, 0) === 0 ? (
-            <Empty>In den nächsten 4 Wochen ist keine Zahlung offen.</Empty>
+          {forecast.total.count === 0 ? (
+            <Empty>Keine offenen Rechnungen.</Empty>
           ) : (
             <ul className="flex flex-col px-5 pb-4">
+              {/* Summe aller offenen Rechnungen, auch der später fälligen */}
+              <li className="flex items-baseline gap-3 pb-3 pt-1">
+                <span className="flex-1 text-sm text-muted">
+                  Erwartet · {forecast.total.count} {forecast.total.count === 1 ? "offene Rechnung" : "offene Rechnungen"}
+                </span>
+                <span className="text-xl font-bold tracking-tight tabular-nums">
+                  <Money>{euro(forecast.total.sum)}{forecast.total.net && "*"}</Money>
+                </span>
+              </li>
               {[
                 ...(forecast.overdue.count ? [{ key: "over", label: "Überfällig", ...forecast.overdue, danger: true }] : []),
                 ...forecast.weeks.map((w) => ({ key: w.from, label: weekLabel(w.from, w.to), ...w, danger: false })),
+                ...(forecast.later.count ? [{ key: "later", label: "Später", ...forecast.later, danger: false }] : []),
               ].map((row) => (
                 <li key={row.key} className="flex flex-col gap-1.5 border-t border-line-soft py-3 first:border-t-0">
                   <div className="flex items-baseline gap-3 text-sm">
@@ -241,7 +252,7 @@ export default async function StartPage() {
               <li className="pt-2 text-xs text-muted">
                 Nach Fälligkeit, bei Firmen mit Zahlungsziel oder Erfahrungswert nach dem späteren Datum. Beträge brutto laut Lexware
                 {forecastNet && "; * enthält Nettobeträge von Rechnungen, die noch nicht in Lexware gefunden wurden"}
-                {forecast.later > 0 && `. ${forecast.later} weitere später`}.
+.
               </li>
             </ul>
           )}

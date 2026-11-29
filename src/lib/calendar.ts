@@ -50,13 +50,15 @@ function eventLocation(deal: typeof deals.$inferSelect) {
 function eventBody(ctx: Context, start: string, end: string, startTime: string) {
   const { deal } = ctx;
   const confirmed = CONFIRMED.includes(deal.stage);
+  // Link zuerst: Outlook liefert beim Lesen nur die ersten 255 Zeichen
   const blocks = [
+    `Vorgang im CRM: ${crmLink(deal.id)}`,
     deal.number && `Projekt ${deal.number}`,
     deal.location &&
       ["Drehort", deal.location, deal.locationLat !== null && deal.locationLng !== null && `Route: https://maps.google.com/?q=${deal.locationLat.toFixed(6)},${deal.locationLng.toFixed(6)}`],
     ctx.contact && ["Ansprechpartner", ctx.contact.name, ctx.contact.phone && `Telefon ${ctx.contact.phone}`, ctx.contact.email],
     deal.notes && ["Notiz", deal.notes],
-    [`Vorgang im CRM: ${crmLink(deal.id)}`, "Bitte Termine im CRM ändern, nicht hier. Änderungen im Kalender werden überschrieben."],
+    "Bitte Termine im CRM ändern, nicht hier. Änderungen im Kalender werden überschrieben.",
   ]
     .filter(Boolean)
     .map((b) => (Array.isArray(b) ? b.filter(Boolean).join("\n") : b));

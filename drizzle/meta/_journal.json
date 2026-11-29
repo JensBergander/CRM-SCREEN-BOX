@@ -232,6 +232,13 @@
       "when": 1795978154342,
       "tag": "0032_rechnung_an",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1795980943309,
+      "tag": "0033_aufgabe_produktion",
+      "breakpoints": true
     }
   ]
 }

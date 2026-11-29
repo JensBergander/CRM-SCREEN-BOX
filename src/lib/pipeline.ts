@@ -5,7 +5,7 @@ import { activities, deals, tasks, type LostReason, type Stage } from "@/db/sche
 import { syncDealCalendar } from "./calendar";
 import { addDaysIso, todayIso } from "./format";
 import { LOST_REASON_LABEL, STAGE_LABEL } from "./labels";
-import { DEFAULT_TERM_DAYS, refreshPaymentTasks } from "./payments";
+import { refreshPaymentTasks } from "./payments";
 import { CONFIRMED, syncDealWebsite } from "./website";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -22,7 +22,7 @@ async function nextDealNumber(tx: Tx): Promise<string> {
   return `${year}-${String(last + 1).padStart(3, "0")}`;
 }
 
-async function closeAutoTasks(tx: Tx, dealId: number, kinds: ("nachfassen" | "rechnung" | "zahlung")[]) {
+async function closeAutoTasks(tx: Tx, dealId: number, kinds: ("nachfassen" | "rechnung" | "zahlung" | "produktion")[]) {
   await tx
     .update(tasks)
     .set({ doneAt: new Date() })
@@ -32,13 +32,12 @@ async function closeAutoTasks(tx: Tx, dealId: number, kinds: ("nachfassen" | "re
 async function addAutoTask(
   tx: Tx,
   deal: { id: number; companyId: number; title: string },
-  kind: "nachfassen" | "rechnung" | "zahlung",
+  kind: "nachfassen" | "rechnung",
   dueInDays: number,
 ) {
   const titles = {
     nachfassen: "Nachfassen",
     rechnung: "Rechnung stellen",
-    zahlung: "Zahlung prüfen",
   };
   await tx.insert(tasks).values({
     title: `${titles[kind]}: ${deal.title}`,
@@ -61,8 +60,9 @@ async function applyStageEffects(tx: Tx, dealId: number, to: Stage, from: Stage 
   if (to === "angebot") await addAutoTask(tx, deal, "nachfassen", 10);
   if (to === "erledigt") await addAutoTask(tx, deal, "rechnung", 0);
   if (to === "rechnung" || to === "bezahlt") await closeAutoTasks(tx, dealId, ["rechnung"]);
-  // vorläufig; nach dem Speichern richtet refreshPaymentTasks den Termin nach Lexware-Fälligkeit und Zahlungsziel
-  if (to === "rechnung") await addAutoTask(tx, deal, "zahlung", DEFAULT_TERM_DAYS);
+  // „Zahlung prüfen“ entsteht erst am Tag nach der Frist (refreshPaymentTasks), nicht schon beim Rechnungsstellen
+  // Produktion fertig: Nachfass-Aufgaben aus „Wie war es?“ zu Produktionsterminen entfallen
+  if (["erledigt", "rechnung", "bezahlt", "verloren"].includes(to)) await closeAutoTasks(tx, dealId, ["produktion"]);
   if (to === "bezahlt" || to === "verloren") await closeAutoTasks(tx, dealId, ["rechnung", "zahlung"]);
 
   // Postproduktion fertig: tatsächliches Ende für die Schätzgenauigkeit festhalten

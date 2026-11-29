@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { companies, dealPayerId, deals, lexwareVouchers, tasks } from "@/db/schema";
 import { addDaysIso, todayIso } from "./format";
@@ -124,20 +124,44 @@ export function termSuggestion(moral: PaymentMoral | undefined, termDays: number
   return Math.abs(moral.avgDays - (termDays ?? DEFAULT_TERM_DAYS)) >= SUGGEST_AFTER ? moral.avgDays : null;
 }
 
-// „Zahlung prüfen“ an die erwartete Zahlung anpassen. Von Hand verschobene Aufgaben bleiben, wie sie sind.
+// „Zahlung prüfen“ erscheint erst am Tag nach der erwarteten Zahlung und nur, solange in Lexware nichts gebucht ist
+// (Bezahlt schließt die Aufgabe). Wird die Frist nach hinten verschoben, verschwindet sie bis dahin wieder.
+// Von Hand verschobene Aufgaben bleiben, wie sie sind; eine abgehakte kommt in derselben Rechnungsphase nicht wieder.
 export async function refreshPaymentTasks(dealIds?: number[]): Promise<number> {
   const dues = await paymentDues(dealIds);
   if (!dues.size) return 0;
-  const open = await db
-    .select({ id: tasks.id, dealId: tasks.dealId, dueDate: tasks.dueDate })
+  const ids = [...dues.keys()];
+  const today = todayIso();
+  const info = new Map(
+    (await db.select({ id: deals.id, title: deals.title, companyId: deals.companyId, since: deals.stageChangedAt }).from(deals).where(inArray(deals.id, ids))).map(
+      (d) => [d.id, d],
+    ),
+  );
+  const existing = await db
+    .select({ id: tasks.id, dealId: tasks.dealId, dueDate: tasks.dueDate, doneAt: tasks.doneAt, manualDue: tasks.manualDue, createdAt: tasks.createdAt })
     .from(tasks)
-    .where(and(eq(tasks.kind, "zahlung"), isNull(tasks.doneAt), eq(tasks.manualDue, false), inArray(tasks.dealId, [...dues.keys()])));
+    .where(and(eq(tasks.kind, "zahlung"), inArray(tasks.dealId, ids)));
   let changed = 0;
-  for (const t of open) {
-    const due = dues.get(t.dealId!);
-    if (!due || t.dueDate === due.expected) continue;
-    await db.update(tasks).set({ dueDate: due.expected }).where(eq(tasks.id, t.id));
-    changed++;
+  for (const [dealId, due] of dues) {
+    const deal = info.get(dealId);
+    if (!deal) continue;
+    const showFrom = addDaysIso(due.expected, 1);
+    // nur Aufgaben aus der aktuellen Rechnungsphase (eine Minute Spielraum zum Phasenwechsel)
+    const mine = existing.filter((t) => t.dealId === dealId && t.createdAt.getTime() >= deal.since.getTime() - 60_000);
+    const open = mine.find((t) => !t.doneAt);
+    if (open) {
+      if (open.manualDue) continue;
+      if (today < showFrom) {
+        await db.delete(tasks).where(eq(tasks.id, open.id));
+        changed++;
+      } else if (open.dueDate !== showFrom) {
+        await db.update(tasks).set({ dueDate: showFrom }).where(eq(tasks.id, open.id));
+        changed++;
+      }
+    } else if (!mine.length && today >= showFrom) {
+      await db.insert(tasks).values({ title: `Zahlung prüfen: ${deal.title}`.slice(0, 255), dueDate: showFrom, companyId: deal.companyId, dealId, kind: "zahlung" });
+      changed++;
+    }
   }
   return changed;
 }
@@ -150,13 +174,16 @@ export async function incomingForecast(weeks = 4) {
   const dues = await paymentDues();
   const buckets = Array.from({ length: weeks }, (_, i) => ({ from: addDaysIso(monday, i * 7), to: addDaysIso(monday, i * 7 + 6), sum: 0, count: 0, net: false }));
   const overdue = { sum: 0, count: 0, net: false };
+  const later = { sum: 0, count: 0, net: false };
   for (const d of dues.values()) {
     const when = d.forecast;
-    const target = when < today ? overdue : buckets.find((b) => when >= b.from && when <= b.to);
-    if (!target) continue;
+    const target = when < today ? overdue : buckets.find((b) => when >= b.from && when <= b.to) ?? later;
     target.sum += d.amount;
     target.count++;
     if (!d.gross) target.net = true;
   }
-  return { overdue, weeks: buckets, later: [...dues.values()].filter((d) => d.forecast > buckets.at(-1)!.to).length };
+  // alle offenen Rechnungen zusammen (überfällig, die nächsten Wochen und später)
+  const all = [overdue, ...buckets, later];
+  const total = { sum: all.reduce((s, b) => s + b.sum, 0), count: all.reduce((s, b) => s + b.count, 0), net: all.some((b) => b.net) };
+  return { overdue, weeks: buckets, later, total };
 }
