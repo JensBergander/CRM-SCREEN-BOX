@@ -138,18 +138,29 @@ export async function updateDealAction(dealId: number, _: FormState, form: FormD
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const offerNumber = text(form, "offerNumber")?.trim() || null;
   const invoiceNumber = text(form, "invoiceNumber")?.trim() || null;
+  const billingRaw = text(form, "billingCompanyId");
   const [current] = await db
-    .select({ companyId: deals.companyId, contactId: deals.contactId, invoiceNumber: deals.invoiceNumber, title: deals.title, notes: deals.notes })
+    .select({
+      companyId: deals.companyId,
+      billingCompanyId: deals.billingCompanyId,
+      contactId: deals.contactId,
+      offerNumber: deals.offerNumber,
+      invoiceNumber: deals.invoiceNumber,
+      title: deals.title,
+      notes: deals.notes,
+    })
     .from(deals)
     .where(eq(deals.id, dealId));
   const contactId = current ? await contactFromForm(form, current.companyId, current.contactId) : undefined;
   const oneOff = form.get("oneOff") === "on";
+  // „Rechnung an“: leer oder die eigene Firma = keine abweichende Rechnungsfirma; fehlt das Feld, bleibt es, wie es ist
+  const billingCompanyId =
+    billingRaw === null || !current ? current?.billingCompanyId ?? null : /^\d+$/.test(billingRaw) && Number(billingRaw) !== current.companyId ? Number(billingRaw) : null;
   await db
     .update(deals)
-    .set({ ...parsed.data, offerNumber, invoiceNumber, oneOff, compareOnly: form.get("compareOnly") === "on", ...(contactId !== undefined && { contactId }) })
+    .set({ ...parsed.data, offerNumber, invoiceNumber, oneOff, billingCompanyId, compareOnly: form.get("compareOnly") === "on", ...(contactId !== undefined && { contactId }) })
     .where(eq(deals.id, dealId));
-  if (current) await resolveVoucherQuestions([offerNumber, invoiceNumber], current.companyId);
-  if (current && current.invoiceNumber !== invoiceNumber) await refreshPaymentTasks([dealId]);
+  if (current) await afterNumbersChanged(dealId, current, { offerNumber, invoiceNumber, billingCompanyId });
   if (
     current &&
     (current.title !== parsed.data.title || (current.notes ?? null) !== (parsed.data.notes ?? null) || (contactId !== undefined && contactId !== current.contactId))
@@ -165,6 +176,39 @@ export async function updateDealAction(dealId: number, _: FormState, form: FormD
   }
   refresh();
   return {};
+}
+
+// Nummern oder „Rechnung an“ geändert: Rückfragen erledigen, Zahlung neu prüfen und gleich in Lexware abgleichen,
+// damit der Vorgang nicht bis zum nächsten Cronjob in der alten Phase hängt
+async function afterNumbersChanged(
+  dealId: number,
+  before: { companyId: number; billingCompanyId: number | null; offerNumber: string | null; invoiceNumber: string | null },
+  after: { offerNumber: string | null; invoiceNumber: string | null; billingCompanyId: number | null },
+) {
+  await resolveVoucherQuestions([after.offerNumber, after.invoiceNumber], after.billingCompanyId ?? before.companyId);
+  const changed =
+    before.offerNumber !== after.offerNumber || before.invoiceNumber !== after.invoiceNumber || before.billingCompanyId !== after.billingCompanyId;
+  if (!changed) return;
+  try {
+    await quickReconcile();
+  } catch (e) {
+    console.error("Lexware-Abgleich nach geänderter Belegnummer fehlgeschlagen:", e);
+  }
+  await refreshPaymentTasks([dealId]);
+}
+
+// Antwort auf „Hast du als Subunternehmer für … gearbeitet?“: Rechnung an diese Firma (oder wieder an den Endkunden)
+export async function setBillingCompanyAction(dealId: number, companyId: number | null) {
+  await getCurrentUser();
+  const [current] = await db
+    .select({ companyId: deals.companyId, billingCompanyId: deals.billingCompanyId, offerNumber: deals.offerNumber, invoiceNumber: deals.invoiceNumber })
+    .from(deals)
+    .where(eq(deals.id, dealId));
+  if (!current) return;
+  const billingCompanyId = companyId && companyId !== current.companyId ? companyId : null;
+  await db.update(deals).set({ billingCompanyId }).where(eq(deals.id, dealId));
+  await afterNumbersChanged(dealId, current, { offerNumber: current.offerNumber, invoiceNumber: current.invoiceNumber, billingCompanyId });
+  refresh();
 }
 
 export async function moveDealAction(

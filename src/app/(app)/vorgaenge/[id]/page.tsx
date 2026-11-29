@@ -4,7 +4,7 @@ import { dateDe, euro, todayIso } from "@/lib/format";
 import { LOST_REASON_LABEL, STAGE_LABEL } from "@/lib/labels";
 import { FolderPlus } from "lucide-react";
 import { folderLink } from "@/lib/folders";
-import { companyName, competitorNames, phoneNumbers, peopleOfActivities, companyPeople, contactOptions, getDeal, supplierNames, suppliersForDeal, vouchersForDeal, callContexts, companyCall, personCall } from "@/lib/queries";
+import { companyName, companyOptions, competitorNames, phoneNumbers, peopleOfActivities, companyPeople, contactOptions, getDeal, supplierNames, suppliersForDeal, vouchersForDeal, callContexts, companyCall, personCall } from "@/lib/queries";
 import { RatingHint } from "@/components/rating-hint";
 import { InlineTitle } from "@/components/inline-title";
 import { loadPlanningAction, renameDealAction } from "../../actions";
@@ -20,6 +20,7 @@ import { Badge, btnSecondary, Card, LexwareBadge } from "@/components/ui";
 import { STAGE_TONE } from "@/lib/tones";
 import { CONFIRMED, parseCandidates, WEBSITE_EVENTS_URL, websiteConfigured, websiteImageUrl } from "@/lib/website";
 import { EventPhoto } from "@/components/event-photo";
+import { BillingQuestion } from "@/components/billing-question";
 import { BackButton } from "@/components/back-button";
 import { fullName } from "@/lib/people";
 import { WebsiteEventPanel } from "@/components/website-event";
@@ -39,6 +40,8 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
   const [postOpen, payment] = await Promise.all([postQuestions(deal.id), deal.stage === "rechnung" ? paymentDues([deal.id]).then((m) => m.get(deal.id)) : undefined]);
   const competitors = await competitorNames();
   const competitor = deal.competitorId ? await companyName(deal.competitorId) : null;
+  // „Rechnung an“: als Subunternehmer für eine andere Firma gearbeitet
+  const [billingName, billingOptions] = await Promise.all([deal.billingCompanyId ? companyName(deal.billingCompanyId) : null, companyOptions(true)]);
   const folder = data.folderName ? await folderLink(deal, data.folderName) : null;
   const [suppliers, supplierOptions, staff] = await Promise.all([suppliersForDeal(deal.id), supplierNames(), companyPeople(deal.companyId)]);
   // Ansprechpartner des Vorgangs ist bei Notizen und Aufgaben vorausgewählt
@@ -57,6 +60,12 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
         <p className="text-[13px] text-muted">
           <Link href={`/firmen/${deal.companyId}`} className="font-semibold text-ink hover:underline">{data.companyName}</Link>{" "}
           <LexwareBadge company={data.lexware} />
+          {deal.billingCompanyId && billingName && (
+            <>
+              {" "}· Rechnung an{" "}
+              <Link href={`/firmen/${deal.billingCompanyId}`} className="font-semibold text-ink hover:underline">{billingName}</Link>
+            </>
+          )}
           {data.contact?.personId && (
             <>
               {" "}· mit{" "}
@@ -99,6 +108,12 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
           Auf der Rechnung stehen {payment.mismatch.invoiceDays} Tage Zahlungsziel, {data.companyName} zahlt üblich nach {payment.mismatch.termDays} Tagen.
           „Zahlung prüfen“ richtet sich nach dem späteren Datum. Ist die Rechnung falsch, bitte in Lexware korrigieren.
         </p>
+      )}
+
+      {vouchers.elsewhere.length > 0 && (
+        <Card title="Rechnung an eine andere Firma?">
+          <BillingQuestion dealId={deal.id} customer={data.companyName} items={vouchers.elsewhere} />
+        </Card>
       )}
 
       {postOpen.length > 0 && (
@@ -179,13 +194,18 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
             <SupplierCard dealId={deal.id} amountNet={deal.amountNet} rows={suppliers} options={supplierOptions} />
           </Card>
           <Card title="Lexware">
-            <LexwareVouchers dealId={deal.id} {...vouchers} />
+            <LexwareVouchers dealId={deal.id} linked={vouchers.linked} candidates={vouchers.candidates} questions={vouchers.questions} archived={vouchers.archived} hasLexware={vouchers.hasLexware} />
             {vouchers.hasLexware && !deal.offerNumber && ["anfrage", "angebot"].includes(deal.stage) && (
               <QuotationDraft dealId={deal.id} title={deal.title} amountNet={deal.amountNet} />
             )}
           </Card>
           <Card title="Details">
-            <EditDealForm key={`${deal.title}-${deal.contactId}`} deal={deal} contacts={await contactOptions(deal.companyId, deal.contactId)} />
+            <EditDealForm
+              key={`${deal.title}-${deal.contactId}-${deal.billingCompanyId}`}
+              deal={deal}
+              contacts={await contactOptions(deal.companyId, deal.contactId)}
+              companies={billingOptions.filter((c) => c.id !== deal.companyId)}
+            />
           </Card>
         </div>
       </div>

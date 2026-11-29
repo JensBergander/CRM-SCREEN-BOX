@@ -142,6 +142,9 @@ export const deals = mysqlTable(
       .notNull()
       .references(() => companies.id, { onDelete: "restrict" }),
     contactId: int("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    // Rechnung geht an eine andere Firma als den Endkunden (z. B. als Subunternehmer einer Agentur):
+    // Lexware-Abgleich, Zahlungsziel und Zahlungsmoral laufen dann über diese Firma
+    billingCompanyId: int("billing_company_id").references(() => companies.id, { onDelete: "set null" }),
     title: varchar("title", { length: 255 }).notNull(),
     stage: mysqlEnum("stage", STAGES).notNull().default("anfrage"),
     amountNet: decimal("amount_net", { precision: 12, scale: 2 }),
@@ -201,6 +204,9 @@ export const deals = mysqlTable(
   },
   (t) => [index("deals_company_idx").on(t.companyId), index("deals_stage_idx").on(t.stage)],
 );
+
+// Firma, an die die Rechnung geht: „Rechnung an“, sonst die Firma des Vorgangs
+export const dealPayerId = sql<number>`coalesce(${deals.billingCompanyId}, ${deals.companyId})`;
 
 // Lieferanten eines Vorgangs (z. B. Technikverleih), von Hand oder über eine zugeordnete Mail
 export const dealSuppliers = mysqlTable(

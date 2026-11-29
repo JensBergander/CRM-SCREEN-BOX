@@ -24,7 +24,7 @@ import { useSameName } from "./person-forms";
 import { ActivityDialog, type ActivityKind } from "./activity-dialog";
 import { dial, NumberMenu } from "./call-menu";
 import type { PhoneNumber } from "@/lib/queries";
-import { btnPrimary, btnQuiet, Field, FormError, Input, Textarea } from "./ui";
+import { btnPrimary, btnQuiet, Field, FormError, Input, Select, Textarea } from "./ui";
 import { DateInput } from "./date-input";
 
 // Leert ein Formular nach erfolgreichem Absenden
@@ -133,7 +133,7 @@ export function CompetitorForm({ dealId, current, competitors }: { dealId: numbe
   );
 }
 
-export function EditDealForm({ deal, contacts }: { deal: Deal; contacts: { id: number; name: string }[] }) {
+export function EditDealForm({ deal, contacts, companies }: { deal: Deal; contacts: { id: number; name: string }[]; companies: { id: number; name: string }[] }) {
   const [state, action, pending] = useActionState(updateDealAction.bind(null, deal.id), undefined);
   return (
     <form action={action} className="flex flex-col gap-4 px-5 pb-5 pt-2">
@@ -157,6 +157,14 @@ export function EditDealForm({ deal, contacts }: { deal: Deal; contacts: { id: n
           <Input name="invoiceNumber" defaultValue={deal.invoiceNumber ?? ""} />
         </Field>
       </div>
+      <Field label="Rechnung an" hint="Nur wenn du als Subunternehmer arbeitest und die Rechnung an eine andere Firma geht.">
+        <Select name="billingCompanyId" defaultValue={deal.billingCompanyId ?? ""}>
+          <option value="">die Firma des Vorgangs</option>
+          {companies.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </Select>
+      </Field>
       <label className="flex items-center gap-3 text-sm">
         <input type="checkbox" name="compareOnly" defaultChecked={deal.compareOnly} className="h-5 w-5 accent-ink" />
         Vermutlich nur Vergleichsangebot

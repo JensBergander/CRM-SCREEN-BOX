@@ -109,6 +109,9 @@ export async function mergeCompanies(fromId: number, intoId: number): Promise<{ 
 
     await tx.update(deals).set({ companyId: into.id }).where(eq(deals.companyId, from.id));
     await tx.update(deals).set({ competitorId: into.id }).where(eq(deals.competitorId, from.id));
+    await tx.update(deals).set({ billingCompanyId: into.id }).where(eq(deals.billingCompanyId, from.id));
+    // „Rechnung an“ die eigene Firma ist dasselbe wie leer
+    await tx.update(deals).set({ billingCompanyId: null }).where(eq(deals.billingCompanyId, deals.companyId));
     // Lieferant zweimal im selben Projekt: der Eintrag der bleibenden Firma gilt
     const both = await tx.select({ dealId: dealSuppliers.dealId }).from(dealSuppliers).where(eq(dealSuppliers.companyId, into.id));
     if (both.length) {

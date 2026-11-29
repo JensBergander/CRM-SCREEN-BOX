@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { companies, deals, lexwareVouchers, tasks } from "@/db/schema";
+import { companies, dealPayerId, deals, lexwareVouchers, tasks } from "@/db/schema";
 import { addDaysIso, todayIso } from "./format";
 
 // Ohne Lexware-Fälligkeit und ohne Zahlungsziel an der Firma
@@ -60,7 +60,8 @@ export async function paymentDues(dealIds?: number[]): Promise<Map<number, DealP
   const rows = await db
     .select({
       id: deals.id,
-      companyId: deals.companyId,
+      // Firma, an die die Rechnung geht (bei „Rechnung an“ nicht der Endkunde)
+      companyId: dealPayerId,
       stageChangedAt: deals.stageChangedAt,
       amountNet: deals.amountNet,
       termDays: companies.paymentTermDays,
@@ -69,7 +70,7 @@ export async function paymentDues(dealIds?: number[]): Promise<Map<number, DealP
       open: lexwareVouchers.openAmount,
     })
     .from(deals)
-    .innerJoin(companies, eq(companies.id, deals.companyId))
+    .innerJoin(companies, eq(companies.id, dealPayerId))
     .leftJoin(lexwareVouchers, and(eq(lexwareVouchers.number, deals.invoiceNumber), eq(lexwareVouchers.type, "invoice")))
     .where(and(eq(deals.stage, "rechnung"), dealIds ? inArray(deals.id, dealIds.length ? dealIds : [0]) : undefined));
   const morals = await paymentMorals(rows.map((r) => r.companyId));
@@ -99,10 +100,10 @@ export async function paymentMorals(companyIds: number[]): Promise<Map<number, P
   const ids = [...new Set(companyIds)];
   if (!ids.length) return new Map();
   const rows = await db
-    .select({ companyId: deals.companyId, paidAt: deals.stageChangedAt, createdAt: deals.createdAt, invoiceDate: lexwareVouchers.voucherDate })
+    .select({ companyId: dealPayerId, paidAt: deals.stageChangedAt, createdAt: deals.createdAt, invoiceDate: lexwareVouchers.voucherDate })
     .from(deals)
     .innerJoin(lexwareVouchers, and(eq(lexwareVouchers.number, deals.invoiceNumber), eq(lexwareVouchers.type, "invoice")))
-    .where(and(eq(deals.stage, "bezahlt"), inArray(deals.companyId, ids)));
+    .where(and(eq(deals.stage, "bezahlt"), inArray(dealPayerId, ids)));
   const byCompany = new Map<number, number[]>();
   for (const r of rows) {
     if (!r.invoiceDate || r.paidAt.getTime() - r.createdAt.getTime() < DAY) continue;

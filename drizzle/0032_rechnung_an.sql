@@ -1,0 +1,2 @@
+ALTER TABLE `deals` ADD `billing_company_id` int;--> statement-breakpoint
+ALTER TABLE `deals` ADD CONSTRAINT `deals_billing_company_id_companies_id_fk` FOREIGN KEY (`billing_company_id`) REFERENCES `companies`(`id`) ON DELETE set null ON UPDATE no action;

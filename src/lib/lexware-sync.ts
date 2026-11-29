@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, companies, deals, lexwareVouchers, voucherFiles, type Deal, type LexwareVoucher, type Stage } from "@/db/schema";
+import { activities, companies, dealPayerId, deals, lexwareVouchers, voucherFiles, type Deal, type LexwareVoucher, type Stage } from "@/db/schema";
 import { companyForLexwareContact } from "./lexware";
 import { changeStage, createDeal } from "./pipeline";
 
@@ -184,9 +184,9 @@ async function linkNumber(deal: Deal, v: LexwareVoucher, used: Set<string | null
   await note(deal, `${v.type === "invoice" ? "Rechnung" : "Angebot"} ${v.number} verknüpft`);
 }
 
-// Laufende Vorgänge einer Firma, zu denen ein neuer Beleg gehören könnte
+// Laufende Vorgänge einer Firma, zu denen ein neuer Beleg gehören könnte (auch solche, deren Rechnung an diese Firma geht)
 export async function waitingDeals(companyId: number, type: string) {
-  const open = await db.select().from(deals).where(and(eq(deals.companyId, companyId), notInArray(deals.stage, ["verloren", "bezahlt"])));
+  const open = await db.select().from(deals).where(and(eq(dealPayerId, companyId), notInArray(deals.stage, ["verloren", "bezahlt"])));
   return type === "invoice"
     ? open.filter((d) => !d.invoiceNumber && ["beauftragt", "bearbeitung", "erledigt"].includes(d.stage))
     : open.filter((d) => !d.offerNumber && ["anfrage", "angebot"].includes(d.stage));
@@ -288,12 +288,12 @@ export async function resolveVoucherQuestions(numbers: (string | null)[], compan
     .where(and(inArray(lexwareVouchers.number, list), eq(lexwareVouchers.contactId, company.lexwareId)));
 }
 
-// Nummern an Vorgängen, je Lexware-Kontakt der Firma („lexwareId|Nummer“)
+// Nummern an Vorgängen, je Lexware-Kontakt der Firma, an die die Rechnung geht („lexwareId|Nummer“)
 export async function usedVoucherKeys() {
   const rows = await db
     .select({ lx: companies.lexwareId, o: deals.offerNumber, i: deals.invoiceNumber })
     .from(deals)
-    .innerJoin(companies, eq(companies.id, deals.companyId));
+    .innerJoin(companies, eq(companies.id, dealPayerId));
   return new Set(rows.flatMap((r) => [r.o, r.i].filter(Boolean).map((n) => `${r.lx}|${n}`)));
 }
 
@@ -303,7 +303,7 @@ export async function reconcileDeals(): Promise<string[]> {
   const active = await db
     .select({ deal: deals, lexwareId: companies.lexwareId })
     .from(deals)
-    .innerJoin(companies, eq(companies.id, deals.companyId))
+    .innerJoin(companies, eq(companies.id, dealPayerId))
     .where(and(notInArray(deals.stage, ["verloren", "bezahlt"]), isNotNull(companies.lexwareId)));
   if (!active.length) {
     log.push(...(await handleFreshVouchers()));

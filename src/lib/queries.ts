@@ -750,9 +750,10 @@ export async function pendingVouchers() {
   );
 }
 
-export async function vouchersForDeal(deal: { offerNumber: string | null; invoiceNumber: string | null; companyId: number; stage: string }) {
-  const [company] = await db.select({ lexwareId: companies.lexwareId }).from(companies).where(eq(companies.id, deal.companyId));
-  if (!company?.lexwareId) return { linked: [], candidates: [], questions: [], archived: [], hasLexware: false };
+export async function vouchersForDeal(deal: { offerNumber: string | null; invoiceNumber: string | null; companyId: number; billingCompanyId: number | null; stage: string }) {
+  const [company] = await db.select({ lexwareId: companies.lexwareId }).from(companies).where(eq(companies.id, deal.billingCompanyId ?? deal.companyId));
+  const elsewhere = await vouchersElsewhere(deal, company?.lexwareId ?? null);
+  if (!company?.lexwareId) return { linked: [], candidates: [], questions: [], archived: [], elsewhere, hasLexware: false };
   const all = await db
     .select()
     .from(lexwareVouchers)
@@ -788,12 +789,26 @@ export async function vouchersForDeal(deal: { offerNumber: string | null; invoic
   const twoMonthsAgo = new Date(Date.now() - 61 * 86_400_000);
   return {
     hasLexware: true,
+    elsewhere,
     linked: all.filter((v) => v.number === deal.offerNumber || v.number === deal.invoiceNumber).map(enrich),
     questions: free.filter((v) => v.pending && waitsFor(v)).map(enrich),
     candidates: free.filter((v) => !v.archived && !v.pending && v.voucherDate && v.voucherDate > yearAgo).map(enrich),
     // ausgeblendete Belege der letzten zwei Monate, z. B. um nachzusehen, ob eine Rechnung schon raus ist
     archived: free.filter((v) => v.archived && v.voucherDate && v.voucherDate > twoMonthsAgo).map(enrich),
   };
+}
+
+// Eingetragene Nummern, die in Lexware zu einer anderen Firma gehören (z. B. Rechnung an die Agentur, für die man als Subunternehmer
+// gearbeitet hat): daraus die Frage „Rechnung an …?“ im Vorgang
+async function vouchersElsewhere(deal: { offerNumber: string | null; invoiceNumber: string | null; companyId: number }, lexwareId: string | null) {
+  const numbers = [deal.offerNumber, deal.invoiceNumber].filter((n): n is string => !!n);
+  if (!numbers.length) return [];
+  const rows = await db
+    .select({ number: lexwareVouchers.number, type: lexwareVouchers.type, contactId: lexwareVouchers.contactId, companyId: companies.id, companyName: companies.name })
+    .from(lexwareVouchers)
+    .innerJoin(companies, eq(companies.lexwareId, lexwareVouchers.contactId))
+    .where(inArray(lexwareVouchers.number, numbers));
+  return rows.filter((r) => r.contactId !== lexwareId && r.companyId !== deal.companyId);
 }
 
 export async function contactsForCompanies(ids: number[]) {
