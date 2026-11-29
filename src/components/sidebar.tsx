@@ -7,20 +7,51 @@ import { LogOut, Menu, Plus, X } from "lucide-react";
 import { AREAS, NAV_GROUPS, type Area } from "@/lib/areas";
 import { TONE_SOFT, TONE_TEXT } from "@/lib/tones";
 import { SearchButton } from "./global-search";
+import { MONEY_COOKIE } from "@/lib/money";
 
 const isActive = (href: string, pathname: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
+// Sichtschutz umschalten: Attribut an <html> (sofort) und Cookie (für die nächste Seite vom Server)
+export function toggleMoney() {
+  const root = document.documentElement;
+  const hide = root.dataset.money !== "hidden";
+  if (hide) root.dataset.money = "hidden";
+  else delete root.dataset.money;
+  document.cookie = `${MONEY_COOKIE}=${hide ? "hidden" : "shown"}; path=/; max-age=31536000; samesite=lax`;
+}
+
+// Punkt im Logo: grün = Beträge sichtbar, rot = verborgen (Farbe kommt aus dem CSS, damit sie schon beim Laden stimmt)
 function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 rounded-lg">
-      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-ink">
-        <span className="h-2.5 w-2.5 rounded-full bg-accent" />
-      </span>
-      <span className="text-[15px] font-bold tracking-wide">
+    <div className="flex items-center gap-2.5">
+      <button
+        type="button"
+        onClick={toggleMoney}
+        title="Beträge zeigen oder verbergen (⌥⇧H)"
+        aria-label="Beträge zeigen oder verbergen"
+        className="flex h-7 w-7 items-center justify-center rounded-lg bg-ink outline-offset-2 hover:opacity-85"
+      >
+        <span className="money-dot h-2.5 w-2.5 rounded-full" />
+      </button>
+      <Link href="/" className="rounded-lg text-[15px] font-bold tracking-wide">
         SCREEN-BOX <span className="font-medium text-muted">CRM</span>
-      </span>
-    </Link>
+      </Link>
+    </div>
   );
+}
+
+// ⌥⇧H schaltet den Sichtschutz um, auch während man in einem Feld schreibt
+function useMoneyShortcut() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === "KeyH") {
+        e.preventDefault();
+        toggleMoney();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 }
 
 // Alle Bereiche in Gruppen; gleiche Liste in der Seitenleiste (Desktop) und im Menü (Handy)
@@ -178,6 +209,7 @@ function MobileNav({ userName, pathname }: { userName: string; pathname: string 
 
 export function Sidebar({ userName }: { userName: string }) {
   const pathname = usePathname();
+  useMoneyShortcut();
 
   return (
     <>

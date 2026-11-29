@@ -7,7 +7,7 @@ import { addSupplierAction, removeSupplierAction, updateSupplierAction } from "@
 import type { SupplierRow } from "@/lib/queries";
 import { euro } from "@/lib/format";
 import { useResetOnSuccess } from "./forms";
-import { btnQuiet, Empty, FormError, Input } from "./ui";
+import { btnQuiet, Empty, FormError, Input, Money } from "./ui";
 
 // Betrag aus der Datenbank (12.50) für das Eingabefeld (12,50)
 const costInput = (v: string | null) => (v === null ? "" : v.replace(".", ","));
@@ -33,7 +33,7 @@ function SupplierItem({ row }: { row: SupplierRow }) {
           </label>
           <label className="w-32">
             <span className="sr-only">Kosten netto</span>
-            <Input name="costNet" defaultValue={costInput(row.costNet)} placeholder="€ netto" inputMode="decimal" />
+            <Input name="costNet" className="money" defaultValue={costInput(row.costNet)} placeholder="€ netto" inputMode="decimal" />
           </label>
           <button type="submit" disabled={pending} className={btnQuiet}>{pending ? "Speichert …" : "Speichern"}</button>
           <button type="button" onClick={() => setEditing(false)} className="text-[13px] text-muted hover:text-ink">Abbrechen</button>
@@ -59,7 +59,7 @@ function SupplierItem({ row }: { row: SupplierRow }) {
         <Link href={`/firmen/${row.companyId}`} className="inline-block py-1 text-sm font-semibold hover:underline">{row.name}</Link>
         <p className="truncate text-xs text-muted">{row.note || row.tags || "noch keine Notiz"}</p>
       </div>
-      <span className="text-[13px] tabular-nums">{euro(row.costNet)}</span>
+      <span className="text-[13px] tabular-nums"><Money>{euro(row.costNet)}</Money></span>
       <button type="button" onClick={() => setEditing(true)} aria-label={`${row.name} bearbeiten`} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-bg hover:text-ink">
         <Pencil size={15} aria-hidden="true" />
       </button>
@@ -84,10 +84,10 @@ export function SupplierCard({ dealId, amountNet, rows, options }: { dealId: num
         <p className="border-t border-line-soft px-5 py-3 text-[13px] tabular-nums">
           {amountNet !== null ? (
             <>
-              Auftrag {euro(amountNet)} · Lieferanten {euro(cost)} · <span className="font-semibold">bleibt {euro(Number(amountNet) - cost)}</span>
+              Auftrag <Money>{euro(amountNet)}</Money> · Lieferanten <Money>{euro(cost)}</Money> · <span className="font-semibold">bleibt <Money>{euro(Number(amountNet) - cost)}</Money></span>
             </>
           ) : (
-            <>Lieferanten {euro(cost)} <span className="text-muted">· Auftragswert unter „Details“ eintragen, dann steht hier, was übrig bleibt</span></>
+            <>Lieferanten <Money>{euro(cost)}</Money> <span className="text-muted">· Auftragswert unter „Details“ eintragen, dann steht hier, was übrig bleibt</span></>
           )}
         </p>
       )}
@@ -105,7 +105,7 @@ export function SupplierCard({ dealId, amountNet, rows, options }: { dealId: num
         </label>
         <label className="w-28">
           <span className="sr-only">Kosten netto</span>
-          <Input name="costNet" placeholder="€ netto" inputMode="decimal" />
+          <Input name="costNet" className="money" placeholder="€ netto" inputMode="decimal" />
         </label>
         <button type="submit" disabled={pending} className={btnQuiet}>{pending ? "Speichert …" : "Hinzufügen"}</button>
         <FormError message={state?.error} />

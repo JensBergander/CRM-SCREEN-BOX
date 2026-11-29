@@ -185,3 +185,28 @@ table {
     scroll-behavior: auto;
   }
 }
+
+/* Sichtschutz: Punkt im Logo rot → alle Beträge unscharf (nur gegen Mitlesen, die Werte bleiben in der Seite) */
+.money {
+  transition: filter 150ms ease;
+}
+.money-dot {
+  background: var(--ok);
+}
+html[data-money="hidden"] .money-dot {
+  background: var(--danger);
+}
+html[data-money="hidden"] .money:not(input) {
+  filter: blur(6px);
+  user-select: none;
+}
+/* Eingabefelder: nur die Schrift verwischen, Rahmen bleibt scharf */
+html[data-money="hidden"] input.money {
+  color: transparent;
+  text-shadow: 0 0 8px var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .money {
+    transition: none;
+  }
+}

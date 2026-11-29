@@ -1,13 +1,14 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { euro } from "@/lib/format";
 import { LOST_REASON_LABEL } from "@/lib/labels";
 import { crmReport, lexwareReport, type Period } from "@/lib/reports";
-import { Badge, Card, Empty, PageHeader } from "@/components/ui";
+import { Badge, Card, Empty, Money, PageHeader } from "@/components/ui";
 import { TONE_DOT, type Tone } from "@/lib/tones";
 
 const PERIODS: Record<Period, string> = { "12m": "Letzte 12 Monate", jahr: "Dieses Jahr", alles: "Alles" };
 
-function Stat({ label, value, hint, tone = "neutral" }: { label: string; value: string; hint?: string; tone?: Tone }) {
+function Stat({ label, value, hint, tone = "neutral" }: { label: string; value: ReactNode; hint?: string; tone?: Tone }) {
   return (
     <div className="flex flex-col gap-1 rounded-2xl bg-surface p-5">
       <p className="flex items-center gap-2 text-[13px] text-muted">
@@ -48,13 +49,13 @@ export default async function ReportsPage({ searchParams }: PageProps<"/auswertu
 
       <h2 className="-mb-2 text-lg font-bold">Aus Lexware</h2>
       <section aria-label="Kennzahlen Lexware" className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
-        <Stat tone="ok" label="Umsatz netto" value={euro(lx.totals.revenue)} hint={`${lx.totals.invoices} Rechnungen`} />
+        <Stat tone="ok" label="Umsatz netto" value=<Money>{euro(lx.totals.revenue)}</Money> hint={`${lx.totals.invoices} Rechnungen`} />
         <Stat tone="sales" label="Angebote geschrieben" value={String(lx.totals.offers)} hint={`${lx.totals.openOffers} noch offen`} />
         <Stat tone="accent" label="Annahmequote" value={pct(lx.totals.acceptRate)} hint="angenommen von entschiedenen Angeboten" />
         <Stat
           tone="invoice"
           label="Ø Rechnung"
-          value={lx.totals.invoices ? euro(lx.totals.revenue / lx.totals.invoices) : "–"}
+          value={<Money>{lx.totals.invoices ? euro(lx.totals.revenue / lx.totals.invoices) : "–"}</Money>}
           hint="netto je Rechnung"
         />
       </section>
@@ -69,7 +70,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/auswertu
                   style={{ height: `${(m.value / maxMonth) * 100}%`, minHeight: m.value > 0 ? 2 : 0 }}
                 />
                 <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-surface group-hover:block group-focus:block">
-                  {m.label}: {euro(m.value)}
+                  {m.label}: <Money>{euro(m.value)}</Money>
                 </span>
               </div>
             ))}
@@ -88,7 +89,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/auswertu
                 {lx.months.map((m) => (
                   <tr key={m.key} className="border-t border-line-soft">
                     <td className="py-1.5">{m.label}</td>
-                    <td className="py-1.5 text-right tabular-nums">{euro(m.value)}</td>
+                    <td className="py-1.5 text-right tabular-nums"><Money>{euro(m.value)}</Money></td>
                   </tr>
                 ))}
               </tbody>
@@ -127,7 +128,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/auswertu
                     <td className="px-3 py-2.5 text-right tabular-nums">{c.accepted}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{c.rejected}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{c.open}</td>
-                    <td className="px-5 py-2.5 text-right tabular-nums">{euro(c.revenue)}</td>
+                    <td className="px-5 py-2.5 text-right tabular-nums"><Money>{euro(c.revenue)}</Money></td>
                   </tr>
                 );
               })}

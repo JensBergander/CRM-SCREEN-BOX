@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronDown, Plus } from "lucide-react";
@@ -16,7 +17,7 @@ import { fullName } from "@/lib/people";
 import { ActivityForm, ContactForm, EditCompanyForm, TaskForm } from "@/components/forms";
 import { TaskList } from "@/components/task-list";
 import { Timeline } from "@/components/timeline";
-import { Badge, btnAccent, btnSecondary, Card, Empty, LexwareBadge, Row } from "@/components/ui";
+import { Badge, btnAccent, btnSecondary, Card, Empty, LexwareBadge, Money, Row } from "@/components/ui";
 import { LexwareActions } from "@/components/lexware-actions";
 import { OlderMails } from "@/components/older-mails";
 import { BackButton } from "@/components/back-button";
@@ -52,10 +53,10 @@ export default async function CompanyPage({ params }: PageProps<"/firmen/[id]">)
   // aus dem Outlook-Kalender: vor einem Call alles auf einer Seite
   const upcoming = await nextAppointment({ companyId: company.id });
   const nextMeeting = upcoming ? [{ label: "Nächster Termin", value: whenDe(upcoming.startAt, upcoming.allDay), hint: upcoming.subject }] : [];
-  const kpis: { label: string; value: string; hint?: string }[] = supplier
-    ? [{ label: "Projekte", value: String(supplied.length) }, { label: "Kosten in Projekten", value: euro(suppliedCost) }, lastContact, ...nextMeeting]
+  const kpis: { label: string; value: ReactNode; hint?: string }[] = supplier
+    ? [{ label: "Projekte", value: String(supplied.length) }, { label: "Kosten in Projekten", value: <Money>{euro(suppliedCost)}</Money> }, lastContact, ...nextMeeting]
     : [
-        { label: "Umsatz (Lexware)", value: euro(assessment?.facts.revenue ?? 0) },
+        { label: "Umsatz (Lexware)", value: <Money>{euro(assessment?.facts.revenue ?? 0)}</Money> },
         { label: "Vorgänge im CRM", value: String(stats.requests) },
         lastContact,
         ...nextMeeting,
@@ -178,12 +179,12 @@ export default async function CompanyPage({ params }: PageProps<"/firmen/[id]">)
                     <p className="truncate text-sm font-semibold">{d.companyName}</p>
                     <p className="truncate text-xs text-muted">{d.title}{d.lostReason && ` · ${LOST_REASON_LABEL[d.lostReason]}`}</p>
                   </div>
-                  <span className="text-[13px] tabular-nums">{euro(d.amountNet)}</span>
+                  <span className="text-[13px] tabular-nums"><Money>{euro(d.amountNet)}</Money></span>
                 </Row>
               ))}
             </Card>
           ) : supplier ? (
-            <Card title="Projekte" aside={supplied.length > 0 && <span className="text-[13px] font-semibold tabular-nums">{euro(suppliedCost)}</span>}>
+            <Card title="Projekte" aside={supplied.length > 0 && <span className="text-[13px] font-semibold tabular-nums"><Money>{euro(suppliedCost)}</Money></span>}>
               {supplied.length === 0 && <Empty>Noch bei keinem Projekt eingetragen. Im Vorgang unter „Lieferanten“ hinzufügen oder eine Mail einem Projekt zuordnen.</Empty>}
               {supplied.map((p) => (
                 <Row key={p.dealId} href={`/vorgaenge/${p.dealId}`}>
@@ -192,7 +193,7 @@ export default async function CompanyPage({ params }: PageProps<"/firmen/[id]">)
                     <p className="truncate text-sm font-semibold">{p.customer} · {p.title}</p>
                     <p className="truncate text-xs text-muted">{p.note || STAGE_LABEL[p.stage]}</p>
                   </div>
-                  <span className="text-[13px] tabular-nums">{p.costNet !== null ? euro(p.costNet) : "–"}</span>
+                  <span className="text-[13px] tabular-nums"><Money>{p.costNet !== null ? euro(p.costNet) : "–"}</Money></span>
                 </Row>
               ))}
             </Card>
@@ -227,7 +228,7 @@ export default async function CompanyPage({ params }: PageProps<"/firmen/[id]">)
                   )}
                 </div>
                 {d.compareOnly && <Badge tone="info">Vergleich?</Badge>}
-                <span className="text-[13px] tabular-nums">{euro(d.amountNet)}</span>
+                <span className="text-[13px] tabular-nums"><Money>{euro(d.amountNet)}</Money></span>
               </Row>
             ))}
           </Card>}

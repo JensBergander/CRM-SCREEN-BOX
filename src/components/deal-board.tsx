@@ -10,7 +10,7 @@ import { BOARD_STAGES, LOST_REASON_LABEL, STAGE_DOT, STAGE_LABEL } from "@/lib/l
 import { STAGE_TONE, TONE_WASH } from "@/lib/tones";
 import type { DealRow } from "@/lib/queries";
 import { PlanningDialog } from "./planning";
-import { Badge, btnPrimary, btnQuiet, Field, Input, Select, Textarea } from "./ui";
+import { Badge, btnPrimary, btnQuiet, Field, Input, Select, Textarea, Money } from "./ui";
 
 // Ab wann eine Karte in ihrer Phase als „hängt“ markiert wird (Tage)
 const STALE_AFTER: Partial<Record<Stage, number>> = { angebot: 10, beauftragt: 14, erledigt: 7 };
@@ -175,7 +175,7 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
                     <span className={`h-2 w-2 rounded-full ${STAGE_DOT[stage]}`} />
                     <span className="text-xs font-semibold text-muted">{cards.length}</span>
                     <span className="text-[13px] font-semibold [writing-mode:vertical-rl]">{STAGE_LABEL[stage]}</span>
-                    {total > 0 && <span className="text-[11px] text-muted [writing-mode:vertical-rl]">{euro(total)}</span>}
+                    {total > 0 && <span className="text-[11px] text-muted [writing-mode:vertical-rl]"><Money>{euro(total)}</Money></span>}
                   </button>
                 ) : (
                   <>
@@ -198,7 +198,7 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
                           </button>
                         </div>
                         <p className="text-xs text-muted">
-                          {total > 0 ? euro(total) : " "}
+                          <Money>{total > 0 ? euro(total) : " "}</Money>
                           {stage === "bezahlt" && paid && <> · letzte {paid.days} Tage</>}
                         </p>
                       </div>
@@ -220,7 +220,7 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
                             <p className="truncate text-xs text-muted">{deal.companyName}</p>
                             <p className="text-sm font-semibold leading-snug [overflow-wrap:anywhere] hyphens-auto" lang="de">{deal.title}</p>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="flex-1 text-[13px] font-semibold tabular-nums">{euro(deal.amountNet)}</span>
+                              <span className="flex-1 text-[13px] font-semibold tabular-nums"><Money>{euro(deal.amountNet)}</Money></span>
                               {deal.compareOnly && <Badge tone="info">Vergleich?</Badge>}
                               {deal.quick && <Badge>Schnellauftrag</Badge>}
                             </div>

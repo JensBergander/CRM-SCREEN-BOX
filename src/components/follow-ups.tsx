@@ -6,7 +6,7 @@ import { followUpDealAction, moveDealAction } from "@/app/(app)/actions";
 import { addDaysIso, daysSince, euro } from "@/lib/format";
 import type { LostReason } from "@/db/schema";
 import { LostDialog } from "./deal-board";
-import { Badge, btnPrimary, btnQuiet, Empty, FormError, Textarea } from "./ui";
+import { Badge, btnPrimary, btnQuiet, Empty, FormError, Textarea, Money } from "./ui";
 import { DateInput } from "./date-input";
 
 type FollowUp = {
@@ -73,7 +73,7 @@ export function FollowUps({ deals, competitors, today }: { deals: FollowUp[]; co
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
               <Link href={`/vorgaenge/${deal.id}`} className="min-w-0 flex-[1_1_200px]">
                 <p className="text-sm font-semibold">{deal.companyName}</p>
-                <p className="truncate text-[13px] text-muted">{deal.title} · {euro(deal.amountNet)}</p>
+                <p className="truncate text-[13px] text-muted">{deal.title} · <Money>{euro(deal.amountNet)}</Money></p>
               </Link>
               {deal.compareOnly && <Badge tone="info">Vergleichsangebot?</Badge>}
               <span className="whitespace-nowrap text-xs text-muted">

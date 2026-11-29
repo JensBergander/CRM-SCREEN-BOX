@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { Star } from "lucide-react";
 import { setRatingAction } from "@/app/(app)/actions";
 import { euro } from "@/lib/format";
-import { btnPrimary, btnQuiet, Textarea } from "./ui";
+import { btnPrimary, btnQuiet, Textarea, Money } from "./ui";
 
 // Sterne-Anzeige 0–5; vorgeschlagene Bewertungen etwas heller
 export function Stars({ value, suggested = false, size = 14 }: { value: number | null; suggested?: boolean; size?: number }) {
@@ -133,7 +133,7 @@ export function AssessmentCard({ data }: { data: AssessmentData }) {
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
           <dt className="text-muted">Umsatz (Lexware)</dt>
-          <dd className="text-right font-semibold tabular-nums">{euro(data.revenue)}</dd>
+          <dd className="text-right font-semibold tabular-nums"><Money>{euro(data.revenue)}</Money></dd>
           <dt className="text-muted">Letzter Auftrag</dt>
           <dd className="text-right">{data.lastOrder ?? "–"}</dd>
           <dt className="text-muted">Vergleichsangebote</dt>

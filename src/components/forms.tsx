@@ -145,7 +145,7 @@ export function EditDealForm({ deal, contacts, companies }: { deal: Deal; contac
       </Field>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
         <Field label="Betrag netto (€)">
-          <Input name="amountNet" inputMode="decimal" defaultValue={deal.amountNet?.replace(".", ",") ?? ""} />
+          <Input name="amountNet" className="money" inputMode="decimal" defaultValue={deal.amountNet?.replace(".", ",") ?? ""} />
         </Field>
         <Field label="Projektdatum">
           <DateInput name="projectDate" defaultValue={deal.projectDate ?? ""} full />

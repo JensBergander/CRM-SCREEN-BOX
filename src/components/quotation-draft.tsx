@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { createQuotationDraftAction } from "@/app/(app)/actions";
 import { euro } from "@/lib/format";
-import { btnPrimary, btnQuiet, FormError, Input } from "./ui";
+import { btnPrimary, btnQuiet, FormError, Input, Money } from "./ui";
 
 type Item = { name: string; description: string; quantity: string; unitName: string; netPrice: string };
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
@@ -52,7 +52,7 @@ export function QuotationDraft({ dealId, title, amountNet }: { dealId: number; t
           </div>
           <Input aria-label="Menge" inputMode="decimal" value={item.quantity} onChange={(e) => update(i, { quantity: e.target.value })} required />
           <Input aria-label="Einheit" value={item.unitName} onChange={(e) => update(i, { unitName: e.target.value })} required />
-          <Input aria-label="Einzelpreis netto in Euro" inputMode="decimal" placeholder="Preis €" value={item.netPrice} onChange={(e) => update(i, { netPrice: e.target.value })} required />
+          <Input aria-label="Einzelpreis netto in Euro" className="money" inputMode="decimal" placeholder="Preis €" value={item.netPrice} onChange={(e) => update(i, { netPrice: e.target.value })} required />
           <button type="button" aria-label="Position entfernen" disabled={items.length === 1} onClick={() => setItems(items.filter((_, j) => j !== i))} className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-bg disabled:opacity-30">
             <Trash2 size={16} aria-hidden="true" />
           </button>
@@ -62,7 +62,7 @@ export function QuotationDraft({ dealId, title, amountNet }: { dealId: number; t
         <button type="button" onClick={() => setItems([...items, { name: "", description: "", quantity: "1", unitName: "Stunde", netPrice: "" }])} className={btnQuiet}>
           <Plus size={14} aria-hidden="true" /> Position
         </button>
-        <span className="flex-1 text-right text-sm">Summe netto <strong className="tabular-nums">{euro(total)}</strong></span>
+        <span className="flex-1 text-right text-sm">Summe netto <strong className="tabular-nums"><Money>{euro(total)}</Money></strong></span>
       </div>
       {result && "error" in result && <FormError message={result.error} />}
       {result && "url" in result && (

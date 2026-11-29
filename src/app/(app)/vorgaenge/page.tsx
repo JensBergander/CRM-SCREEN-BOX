@@ -7,7 +7,7 @@ import { paymentDues } from "@/lib/payments";
 import { STAGES, type Stage } from "@/db/schema";
 import { DealBoard } from "@/components/deal-board";
 import { SearchBox } from "@/components/search-box";
-import { Badge, btnPrimary, PageHeader } from "@/components/ui";
+import { Badge, btnPrimary, Money, PageHeader } from "@/components/ui";
 
 const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 const berlinIso = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(d);
@@ -151,7 +151,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/vorgaenge"
                       <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted md:hidden">
                         <span className={`h-2 w-2 rounded-full ${STAGE_DOT[d.stage]}`} aria-hidden="true" />
                         <span className="font-semibold text-ink">{STAGE_LABEL[d.stage]}</span>
-                        {Number(d.amountNet) > 0 && <span className="tabular-nums">{euro(d.amountNet)}</span>}
+                        {Number(d.amountNet) > 0 && <span className="tabular-nums"><Money>{euro(d.amountNet)}</Money></span>}
                         {d.projectDate && <span>{dateDe(d.projectDate)}</span>}
                         <span>seit {dateDe(berlinIso(d.stageChangedAt))}</span>
                       </span>
@@ -164,7 +164,7 @@ export default async function DealsPage({ searchParams }: PageProps<"/vorgaenge"
                       {d.compareOnly && <Badge tone="info">Vergleich?</Badge>}
                     </span>
                   </td>
-                  <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{euro(d.amountNet)}</td>
+                  <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell"><Money>{euro(d.amountNet)}</Money></td>
                   <td className="hidden px-3 py-3 md:table-cell">{dateDe(d.projectDate)}</td>
                   <td className="hidden px-5 py-3 md:table-cell">{dateDe(berlinIso(d.stageChangedAt))}</td>
                 </tr>

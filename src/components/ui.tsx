@@ -92,6 +92,11 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
+// Betrag, der beim Sichtschutz (roter Punkt im Logo) unscharf wird
+export function Money({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <span className={`money ${className}`}>{children}</span>;
+}
+
 export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={`${inputClass} ${props.className ?? ""}`} />;
 }

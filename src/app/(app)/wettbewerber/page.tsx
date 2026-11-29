@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { companies, deals } from "@/db/schema";
 import { euro } from "@/lib/format";
-import { btnPrimary, Card, Empty, PageHeader } from "@/components/ui";
+import { btnPrimary, Card, Empty, Money, PageHeader } from "@/components/ui";
 
 export default async function CompetitorsPage() {
   const [list, lost] = await Promise.all([
@@ -57,7 +57,7 @@ export default async function CompetitorsPage() {
                       {c.notes && <span className="block truncate text-xs text-muted">{c.notes}</span>}
                     </td>
                     <td className="px-3 py-3 text-right font-semibold tabular-nums">{c.wins}×</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{c.value > 0 ? euro(c.value) : "–"}</td>
+                    <td className="px-3 py-3 text-right tabular-nums"><Money>{c.value > 0 ? euro(c.value) : "–"}</Money></td>
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         {c.customers.map(([id, name]) => (

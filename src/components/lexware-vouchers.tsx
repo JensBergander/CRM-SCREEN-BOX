@@ -6,7 +6,7 @@ import { archiveVoucherAction, dealFromVoucherAction, linkVoucherAction } from "
 import type { LexwareVoucher } from "@/db/schema";
 import { euro } from "@/lib/format";
 import type { Tone } from "@/lib/tones";
-import { Badge, btnQuiet, Empty, FormError } from "./ui";
+import { Badge, btnQuiet, Empty, FormError, Money } from "./ui";
 
 type LineItem = { name: string; description: string | null; quantity: number | null; unitName: string | null; net: number | null; total: number | null; optional: boolean };
 export type VoucherView = LexwareVoucher & { url: string; pdfUrl: string | null; items: LineItem[]; newer: boolean };
@@ -34,7 +34,7 @@ function VoucherRow({ v, action, showItems }: { v: VoucherView; action?: React.R
             {v.type === "invoice" ? "Rechnung" : "Angebot"} {v.number}
           </p>
           <p className="text-xs text-muted">
-            {v.voucherDate?.toLocaleDateString("de-DE")} · netto {euro(v.netAmount)} · brutto {euro(v.totalAmount)}
+            {v.voucherDate?.toLocaleDateString("de-DE")} · netto <Money>{euro(v.netAmount)}</Money> · brutto <Money>{euro(v.totalAmount)}</Money>
           </p>
         </div>
         <Badge tone={status.tone}>{status.label}</Badge>
@@ -64,7 +64,7 @@ function VoucherRow({ v, action, showItems }: { v: VoucherView; action?: React.R
                 <td className="whitespace-nowrap py-1.5 pr-3 text-right tabular-nums text-muted">
                   {item.quantity !== null && `${item.quantity.toLocaleString("de-DE")} ${item.unitName ?? ""}`}
                 </td>
-                <td className="whitespace-nowrap py-1.5 text-right tabular-nums">{item.total !== null ? euro(item.total) : ""}</td>
+                <td className="whitespace-nowrap py-1.5 text-right tabular-nums"><Money>{item.total !== null ? euro(item.total) : ""}</Money></td>
               </tr>
             ))}
           </tbody>

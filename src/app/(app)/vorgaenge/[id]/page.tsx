@@ -16,7 +16,7 @@ import { TaskList } from "@/components/task-list";
 import { Timeline } from "@/components/timeline";
 import { ContactActions } from "@/components/contact-actions";
 import { SupplierCard } from "@/components/suppliers";
-import { Badge, btnSecondary, Card, LexwareBadge } from "@/components/ui";
+import { Badge, btnSecondary, Card, LexwareBadge, Money } from "@/components/ui";
 import { STAGE_TONE } from "@/lib/tones";
 import { CONFIRMED, parseCandidates, WEBSITE_EVENTS_URL, websiteConfigured, websiteImageUrl } from "@/lib/website";
 import { EventPhoto } from "@/components/event-photo";
@@ -87,7 +87,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
           <Badge tone={deal.stage === "verloren" ? STAGE_TONE.verloren : CONFIRMED.includes(deal.stage) ? "ok" : "danger"}>
             {STAGE_LABEL[deal.stage]}
           </Badge>
-          <span className="text-sm font-semibold tabular-nums">{euro(deal.amountNet)}</span>
+          <span className="text-sm font-semibold tabular-nums"><Money>{euro(deal.amountNet)}</Money></span>
           {deal.compareOnly && <Badge tone="info">Vermutlich Vergleichsangebot</Badge>}
           {deal.quick && <Badge>Schnellauftrag</Badge>}
           {deal.fromLexware && <Badge>aus Lexware</Badge>}

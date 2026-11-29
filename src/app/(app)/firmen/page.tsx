@@ -6,7 +6,7 @@ import { ratingsForAll } from "@/lib/rating";
 import { ContactActions } from "@/components/contact-actions";
 import { Stars } from "@/components/rating";
 import { SearchBox } from "@/components/search-box";
-import { btnPrimary, LexwareBadge, PageHeader } from "@/components/ui";
+import { btnPrimary, LexwareBadge, Money, PageHeader } from "@/components/ui";
 
 const FILTERS = { alle: "Alle", gut: "ab 4 Sterne", vorsicht: "0 bis 2 Sterne", offen: "nicht bewertet" } as const;
 type Filter = keyof typeof FILTERS;
@@ -95,7 +95,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/firmen
                   )}
                 </td>
                 <td className="hidden px-3 py-3 text-muted md:table-cell">{c.city ?? "–"}</td>
-                <td className="hidden px-3 py-3 text-right tabular-nums text-muted md:table-cell">{c.revenue > 0 ? euro(c.revenue) : "–"}</td>
+                <td className="hidden px-3 py-3 text-right tabular-nums text-muted md:table-cell"><Money>{c.revenue > 0 ? euro(c.revenue) : "–"}</Money></td>
                 <td className="hidden px-3 py-3 text-muted md:table-cell">{c.lastChange ? dateDe(new Date(c.lastChange).toISOString()) : "–"}</td>
                 <td className="px-3 py-2 md:px-5">
                   <ContactActions call={companyCall(calls.get(c.id)!)} />

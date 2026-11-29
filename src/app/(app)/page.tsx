@@ -9,7 +9,7 @@ import { RecentCompanies } from "@/components/recent-companies";
 import { lexwareUrl } from "@/lib/lexware-sync";
 import { VoucherQuestions } from "@/components/voucher-questions";
 import { TaskList } from "@/components/task-list";
-import { Badge, btnQuiet, Card, Empty, PageHeader, Row } from "@/components/ui";
+import { Badge, btnQuiet, Card, Empty, Money, PageHeader, Row } from "@/components/ui";
 import { advanceDealAction } from "./actions";
 import { dayLine, greeting } from "@/lib/greeting";
 import { incomingForecast } from "@/lib/payments";
@@ -72,7 +72,7 @@ export default async function StartPage() {
     },
     { label: "Angebote nachfassen", value: String(data.followUps.length), hint: "ohne Antwort, Frist erreicht", dot: "bg-sales", href: "#nachfassen" },
     { label: "Laufende Projekte", value: String(data.beauftragt), hint: "Beauftragt und in Bearbeitung", dot: "bg-accent", href: "/planung" },
-    { label: "Offene Angebote", value: euro(data.offers.total ?? 0), hint: `${data.offers.n} Angebote verschickt`, dot: "bg-sales", href: "/vorgaenge" },
+    { label: "Offene Angebote", value: <Money>{euro(data.offers.total ?? 0)}</Money>, hint: `${data.offers.n} Angebote verschickt`, dot: "bg-sales", href: "/vorgaenge" },
   ];
 
   return (
@@ -153,7 +153,7 @@ export default async function StartPage() {
         <Card
           id="abrechnung"
           title="Offen zur Abrechnung"
-          aside={<Badge tone="danger">{data.billing.length} · {euro(billingSum)}</Badge>}
+          aside={<Badge tone="danger">{data.billing.length} · <Money>{euro(billingSum)}</Money></Badge>}
         >
           {data.billing.map((deal) => {
             const days = daysSince(deal.stageChangedAt);
@@ -162,7 +162,7 @@ export default async function StartPage() {
                 <span className={`w-1 self-stretch rounded ${days >= 7 ? "bg-danger" : "bg-done"}`} />
                 <Link href={`/vorgaenge/${deal.id}`} className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{deal.companyName}</p>
-                  <p className="truncate text-[13px] text-muted">{deal.title} · {euro(deal.amountNet)}</p>
+                  <p className="truncate text-[13px] text-muted">{deal.title} · <Money>{euro(deal.amountNet)}</Money></p>
                 </Link>
                 <span className={`whitespace-nowrap text-xs font-semibold ${days >= 7 ? "text-danger-ink" : "text-muted"}`}>
                   {ageLabel(days)}
@@ -230,7 +230,7 @@ export default async function StartPage() {
                     <span className={`flex-1 ${row.danger ? "font-semibold text-danger-ink" : "text-muted"}`}>{row.label}</span>
                     <span className="text-xs text-muted">{row.count ? `${row.count} ${row.count === 1 ? "Rechnung" : "Rechnungen"}` : ""}</span>
                     <span className={`w-24 text-right font-semibold tabular-nums ${row.danger ? "text-danger-ink" : ""}`}>
-                      {row.count ? euro(row.sum) : "–"}{row.net && "*"}
+                      <Money>{row.count ? euro(row.sum) : "–"}{row.net && "*"}</Money>
                     </span>
                   </div>
                   <span className="h-1.5 rounded-full bg-line-soft" aria-hidden="true">

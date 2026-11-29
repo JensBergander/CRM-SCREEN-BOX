@@ -7,7 +7,7 @@ import { archiveVoucherAction, dealFromVoucherAction, linkVoucherAction } from "
 import { euro } from "@/lib/format";
 import { STAGE_LABEL } from "@/lib/labels";
 import type { Stage } from "@/db/schema";
-import { btnQuiet, FormError } from "./ui";
+import { btnQuiet, FormError, Money } from "./ui";
 
 export type VoucherQuestion = {
   voucher: { id: string; number: string; type: string; totalAmount: string | null; voucherDate: Date | null; url: string };
@@ -38,7 +38,7 @@ export function VoucherQuestions({ items }: { items: VoucherQuestion[] }) {
                 <Link href={`/firmen/${companyId}`} className="hover:underline">{companyName}</Link>
               </p>
               <p className="text-[13px] text-muted">
-                {v.voucherDate?.toLocaleDateString("de-DE")} · brutto {euro(v.totalAmount)} · Gehört sie zu einem dieser Vorgänge?
+                {v.voucherDate?.toLocaleDateString("de-DE")} · brutto <Money>{euro(v.totalAmount)}</Money> · Gehört sie zu einem dieser Vorgänge?
               </p>
             </div>
             <a href={v.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink" aria-label={`${v.number} in Lexware öffnen`}>

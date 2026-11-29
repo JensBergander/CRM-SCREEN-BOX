@@ -52,7 +52,7 @@ export function DealForm({ companies, preset, quick, today, fromMail, fromNote, 
           <DateInput name="projectDate" defaultValue={quick ? today : undefined} full />
         </Field>
         <Field label="Betrag netto (€)">
-          <Input name="amountNet" inputMode="decimal" placeholder="optional" />
+          <Input name="amountNet" className="money" inputMode="decimal" placeholder="optional" />
         </Field>
       </div>
 
