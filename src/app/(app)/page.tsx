@@ -19,11 +19,25 @@ import { displayName, firstNameOf } from "@/lib/profile";
 import { appointmentsStale, reviewQuestions, upcomingAppointments } from "@/lib/appointments";
 import { AppointmentList } from "@/components/appointment-list";
 import { ConfirmDealToggle } from "@/components/confirm-deal";
-import { STAGE_LABEL } from "@/lib/labels";
+import { STAGE_DOT, STAGE_LABEL } from "@/lib/labels";
 import { AppointmentReview, AppointmentsRefresh } from "@/components/appointment-actions";
 import { companyOptions } from "@/lib/queries";
 import { whenDe } from "@/lib/format";
 
+
+// Summe mit sichtbarem „netto“ (Geldeingang ist durchgehend netto)
+function NetSum({ value, className = "" }: { value: number | null; className?: string }) {
+  return (
+    <span className={`whitespace-nowrap tabular-nums ${className}`}>
+      <Money>{value === null ? "–" : euro(value)}</Money> <span className="text-xs font-medium text-muted">netto</span>
+    </span>
+  );
+}
+
+// „1 ohne Betrag“: zählt mit, fehlt aber in der Summe
+function MissingAmount({ n }: { n: number }) {
+  return n > 0 ? <span className="font-normal text-muted">, {n} ohne Betrag</span> : null;
+}
 
 // „KW 48 · 23.11.–29.11.“
 function weekLabel(from: string, to: string) {
@@ -49,8 +63,7 @@ export default async function StartPage() {
     appointmentsStale(),
     companyOptions(),
   ]);
-  const forecastMax = Math.max(1, forecast.overdue.sum, forecast.later.sum, ...forecast.weeks.map((w) => w.sum));
-  const forecastNet = forecast.total.net;
+  const forecastMax = Math.max(1, forecast.overdue.sum, forecast.later.sum, ...forecast.weeks.map((w) => w.sum), ...forecast.stages.map((s) => s.sum));
   const now = new Date();
   const name = firstNameOf(await displayName(user));
   const sub = dayLine(now, {
@@ -219,29 +232,28 @@ export default async function StartPage() {
           aside={<Link href="/vorgaenge?ansicht=tabelle&phase=rechnung" className="text-[13px] text-muted">Offene Rechnungen</Link>}
         >
           {forecast.total.count === 0 ? (
-            <Empty>Keine offenen Rechnungen.</Empty>
+            <Empty>Keine offenen Rechnungen und keine laufenden Projekte.</Empty>
           ) : (
             <ul className="flex flex-col px-5 pb-4">
-              {/* Summe aller offenen Rechnungen, auch der später fälligen */}
+              {/* Offene Rechnungen: Summe oben, darunter nach Fälligkeit */}
               <li className="flex items-baseline gap-3 pb-3 pt-1">
-                <span className="flex-1 text-sm text-muted">
-                  Erwartet · {forecast.total.count} {forecast.total.count === 1 ? "offene Rechnung" : "offene Rechnungen"}
+                <span className="flex-1 text-sm font-semibold">
+                  Offene Rechnungen · {forecast.invoices.count}
+                  <MissingAmount n={forecast.invoices.missing} />
                 </span>
-                <span className="text-xl font-bold tracking-tight tabular-nums">
-                  <Money>{euro(forecast.total.sum)}{forecast.total.net && "*"}</Money>
-                </span>
+                <NetSum value={forecast.invoices.sum} className="text-xl font-bold tracking-tight" />
               </li>
               {[
                 ...(forecast.overdue.count ? [{ key: "over", label: "Überfällig", ...forecast.overdue, danger: true }] : []),
                 ...forecast.weeks.map((w) => ({ key: w.from, label: weekLabel(w.from, w.to), ...w, danger: false })),
                 ...(forecast.later.count ? [{ key: "later", label: "Später", ...forecast.later, danger: false }] : []),
               ].map((row) => (
-                <li key={row.key} className="flex flex-col gap-1.5 border-t border-line-soft py-3 first:border-t-0">
+                <li key={row.key} className="flex flex-col gap-1.5 border-t border-line-soft py-3">
                   <div className="flex items-baseline gap-3 text-sm">
                     <span className={`flex-1 ${row.danger ? "font-semibold text-danger-ink" : "text-muted"}`}>{row.label}</span>
                     <span className="text-xs text-muted">{row.count ? `${row.count} ${row.count === 1 ? "Rechnung" : "Rechnungen"}` : ""}</span>
                     <span className={`w-24 text-right font-semibold tabular-nums ${row.danger ? "text-danger-ink" : ""}`}>
-                      <Money>{row.count ? euro(row.sum) : "–"}{row.net && "*"}</Money>
+                      <Money>{row.count ? euro(row.sum) : "–"}</Money>
                     </span>
                   </div>
                   <span className="h-1.5 rounded-full bg-line-soft" aria-hidden="true">
@@ -249,10 +261,36 @@ export default async function StartPage() {
                   </span>
                 </li>
               ))}
-              <li className="pt-2 text-xs text-muted">
-                Nach Fälligkeit, bei Firmen mit Zahlungsziel oder Erfahrungswert nach dem späteren Datum. Beträge brutto laut Lexware
-                {forecastNet && "; * enthält Nettobeträge von Rechnungen, die noch nicht in Lexware gefunden wurden"}
-.
+
+              {/* Laufende Projekte ohne Rechnung, je Phase; Klick führt zur gefilterten Liste */}
+              {forecast.stages.map((row, i) => (
+                <li key={row.stage} className={i === 0 ? "mt-2 border-t-2 border-line pt-1" : "border-t border-line-soft"}>
+                  <Link href={`/vorgaenge?ansicht=tabelle&phase=${row.stage}`} className="flex flex-col gap-1.5 rounded-lg py-3 hover:bg-bg">
+                    <div className="flex items-baseline gap-3 text-sm">
+                      <span className="flex-1 font-semibold">
+                        {row.stage === "erledigt" ? "Erledigt, noch ohne Rechnung" : STAGE_LABEL[row.stage]} · {row.count}
+                        <MissingAmount n={row.missing} />
+                      </span>
+                      <NetSum value={row.count ? row.sum : null} className="font-semibold" />
+                    </div>
+                    <span className="h-1.5 rounded-full bg-line-soft" aria-hidden="true">
+                      <span className={`block h-full rounded-full ${STAGE_DOT[row.stage]}`} style={{ width: `${(row.sum / forecastMax) * 100}%` }} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+
+              {/* Summe von allem */}
+              <li className="mt-1 flex items-baseline gap-3 border-t-2 border-ink pt-3">
+                <span className="flex-1 text-sm font-bold">
+                  Gesamt · {forecast.total.count} {forecast.total.count === 1 ? "Vorgang" : "Vorgänge"}
+                  <MissingAmount n={forecast.total.missing} />
+                </span>
+                <NetSum value={forecast.total.sum} className="text-xl font-bold tracking-tight" />
+              </li>
+              <li className="pt-3 text-xs text-muted">
+                Alle Beträge netto. Offene Rechnungen nach Fälligkeit, bei Firmen mit Zahlungsziel oder Erfahrungswert nach dem späteren Datum;
+                teilweise bezahlte anteilig. Laufende Projekte mit dem Betrag aus dem Vorgang.
               </li>
             </ul>
           )}

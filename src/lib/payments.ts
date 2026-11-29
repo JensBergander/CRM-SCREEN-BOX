@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { companies, dealPayerId, deals, lexwareVouchers, tasks } from "@/db/schema";
+import { companies, dealPayerId, deals, lexwareVouchers, tasks, type Stage } from "@/db/schema";
 import { addDaysIso, todayIso } from "./format";
 
 // Ohne Lexware-Fälligkeit und ohne Zahlungsziel an der Firma
@@ -49,9 +49,9 @@ export function paymentDue(input: {
 export type DealPayment = PaymentDue & {
   // für die Vorschau: zahlt die Firma erfahrungsgemäß später als fällig, gilt ihr Schnitt
   forecast: string;
-  amount: number;
-  // true: offener Betrag aus Lexware (brutto); false: Nettobetrag aus dem Vorgang
-  gross: boolean;
+  // noch offen, netto: Nettobetrag der Rechnung anteilig zum offenen Betrag in Lexware, sonst der Betrag im Vorgang;
+  // null = kein Betrag bekannt
+  amount: number | null;
   companyId: number;
 };
 
@@ -68,6 +68,8 @@ export async function paymentDues(dealIds?: number[]): Promise<Map<number, DealP
       invoiceDate: lexwareVouchers.voucherDate,
       dueDate: lexwareVouchers.dueDate,
       open: lexwareVouchers.openAmount,
+      total: lexwareVouchers.totalAmount,
+      invoiceNet: lexwareVouchers.netAmount,
     })
     .from(deals)
     .innerJoin(companies, eq(companies.id, dealPayerId))
@@ -83,13 +85,20 @@ export async function paymentDues(dealIds?: number[]): Promise<Map<number, DealP
       const row: DealPayment = {
         ...due,
         forecast: later(due.expected, byMoral)!,
-        amount: r.open !== null ? Number(r.open) : Number(r.amountNet ?? 0),
-        gross: r.open !== null,
+        amount: openNet(r),
         companyId: r.companyId,
       };
       return [r.id, row] as const;
     }),
   );
+}
+
+// Offener Betrag netto: bei Teilzahlung anteilig (offen / brutto)
+function openNet(r: { open: string | null; total: string | null; invoiceNet: string | null; amountNet: string | null }): number | null {
+  const net = r.invoiceNet ?? r.amountNet;
+  if (net === null) return null;
+  if (r.open === null || r.total === null || Number(r.total) <= 0) return Number(net);
+  return Math.round(Number(net) * (Number(r.open) / Number(r.total)) * 100) / 100;
 }
 
 export type PaymentMoral = { avgDays: number; count: number };
@@ -166,24 +175,49 @@ export async function refreshPaymentTasks(dealIds?: number[]): Promise<number> {
   return changed;
 }
 
-// Geldeingang der nächsten 4 Wochen, Woche für Woche (ab Montag); Überfälliges extra
+type Bucket = { sum: number; count: number; missing: number };
+const bucket = (): Bucket => ({ sum: 0, count: 0, missing: 0 });
+const add = (b: Bucket, amount: number | null) => {
+  b.count++;
+  if (amount === null) b.missing++;
+  else b.sum += amount;
+};
+
+// Laufende Vorgänge ohne Rechnung, die noch Geld bringen (netto aus dem Vorgang)
+const PIPELINE: Stage[] = ["erledigt", "bearbeitung", "beauftragt"];
+
+// Geldeingang, alles netto: offene Rechnungen nach Woche (ab Montag, Überfälliges und Späteres extra),
+// darunter Erledigt / In Bearbeitung / Beauftragt und die Summe von allem
 export async function incomingForecast(weeks = 4) {
   const today = todayIso();
   const wd = new Date(`${today}T12:00:00Z`).getUTCDay() || 7;
   const monday = addDaysIso(today, 1 - wd);
   const dues = await paymentDues();
-  const buckets = Array.from({ length: weeks }, (_, i) => ({ from: addDaysIso(monday, i * 7), to: addDaysIso(monday, i * 7 + 6), sum: 0, count: 0, net: false }));
-  const overdue = { sum: 0, count: 0, net: false };
-  const later = { sum: 0, count: 0, net: false };
+  const buckets = Array.from({ length: weeks }, (_, i) => ({ from: addDaysIso(monday, i * 7), to: addDaysIso(monday, i * 7 + 6), ...bucket() }));
+  const overdue = bucket();
+  const later = bucket();
   for (const d of dues.values()) {
     const when = d.forecast;
-    const target = when < today ? overdue : buckets.find((b) => when >= b.from && when <= b.to) ?? later;
-    target.sum += d.amount;
-    target.count++;
-    if (!d.gross) target.net = true;
+    add(when < today ? overdue : buckets.find((b) => when >= b.from && when <= b.to) ?? later, d.amount);
   }
-  // alle offenen Rechnungen zusammen (überfällig, die nächsten Wochen und später)
-  const all = [overdue, ...buckets, later];
-  const total = { sum: all.reduce((s, b) => s + b.sum, 0), count: all.reduce((s, b) => s + b.count, 0), net: all.some((b) => b.net) };
-  return { overdue, weeks: buckets, later, total };
+  const invoices = bucket();
+  for (const b of [overdue, ...buckets, later]) {
+    invoices.sum += b.sum;
+    invoices.count += b.count;
+    invoices.missing += b.missing;
+  }
+
+  const running = await db.select({ stage: deals.stage, amountNet: deals.amountNet }).from(deals).where(inArray(deals.stage, PIPELINE));
+  const stages = PIPELINE.map((stage) => {
+    const b = bucket();
+    for (const r of running.filter((r) => r.stage === stage)) add(b, r.amountNet === null ? null : Number(r.amountNet));
+    return { stage, ...b };
+  });
+  const total = bucket();
+  for (const b of [invoices, ...stages]) {
+    total.sum += b.sum;
+    total.count += b.count;
+    total.missing += b.missing;
+  }
+  return { overdue, weeks: buckets, later, invoices, stages, total };
 }
