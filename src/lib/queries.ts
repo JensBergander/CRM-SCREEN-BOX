@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, lt, lte, max, ne, or, sql, sum, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/db";
 import { activities, activityPeople, companies, contacts, people, dealSuppliers, taskPeople, deals, emails, lexwareVouchers, mailSync, productionDays, tasks, voucherFiles, type CompanyKind, type Email } from "@/db/schema";
 import { lexwareUrl, usedVoucherKeys, waitingDeals, type LineItem } from "./lexware-sync";
@@ -43,6 +44,18 @@ export async function listDeals(includeLost = false, opts: { board?: boolean } =
       ),
     )
     .orderBy(asc(deals.stageChangedAt));
+}
+
+// Abgelehnte Vorgänge („Verloren“) mit Grund, Notiz und Wettbewerber, neueste zuerst
+export async function listLostDeals() {
+  const winner = alias(companies, "winner");
+  return db
+    .select({ ...dealWithCompany, lostReason: deals.lostReason, lostNote: deals.lostNote, competitorName: winner.name })
+    .from(deals)
+    .innerJoin(companies, eq(companies.id, deals.companyId))
+    .leftJoin(winner, eq(winner.id, deals.competitorId))
+    .where(eq(deals.stage, "verloren"))
+    .orderBy(desc(deals.stageChangedAt));
 }
 
 // Anzahl aller bezahlten Vorgänge (Link „Alle … bezahlten“ unter der Board-Spalte)
