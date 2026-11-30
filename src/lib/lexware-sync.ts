@@ -341,6 +341,15 @@ export async function reconcileDeals(): Promise<string[]> {
       log.push(`${current.title}: Angebot angenommen → Beauftragt`);
     }
 
+    // 2b. Angebot in Lexware abgelehnt → Verloren (Nutzer 30.11.2026), dann aus allen offenen Listen raus.
+    //     Lexware kennt keinen Grund: „Sonstiges“ mit Vermerk, Wettbewerber lässt sich im Vorgang nachtragen.
+    if (offer?.status === "rejected" && (current.stage === "anfrage" || current.stage === "angebot")) {
+      await changeStage(current.id, "verloren", { reason: "sonstiges", note: `In Lexware abgelehnt (Angebot ${offer.number})` });
+      await note(current, `Angebot ${offer.number} abgelehnt → Verloren`);
+      log.push(`${current.title}: Angebot abgelehnt → Verloren`);
+      continue;
+    }
+
     // 3. Rechnung verknüpfen: nur wenn sie aus dem verknüpften Angebot erstellt wurde; alles andere wird nachgefragt
     if (!current.invoiceNumber && offer && ["angebot", "beauftragt", "bearbeitung", "erledigt"].includes(current.stage)) {
       const fromOffer = mine.filter((v) => v.type === "invoice" && !used.has(v.number) && v.quotationId === offer.id);
