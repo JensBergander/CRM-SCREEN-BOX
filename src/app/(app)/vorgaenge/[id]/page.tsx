@@ -13,6 +13,7 @@ import { LexwareVouchers } from "@/components/lexware-vouchers";
 import { QuotationDraft } from "@/components/quotation-draft";
 import { ActivityForm, CompetitorForm, EditDealForm, StageControl, TaskForm } from "@/components/forms";
 import { TaskList } from "@/components/task-list";
+import { DealFollowUp } from "@/components/follow-ups";
 import { Timeline } from "@/components/timeline";
 import { ContactActions } from "@/components/contact-actions";
 import { SupplierCard } from "@/components/suppliers";
@@ -146,6 +147,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
             Für Projektordner zuerst den Ordnernamen der Firma eintragen
           </Link>
         )}
+        {deal.stage === "angebot" && <DealFollowUp dealId={deal.id} followUpDate={deal.followUpDate} today={todayIso()} />}
       </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] items-start gap-5">

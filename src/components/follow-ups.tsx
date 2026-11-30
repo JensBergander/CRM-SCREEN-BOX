@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { followUpDealAction, moveDealAction } from "@/app/(app)/actions";
-import { addDaysIso, daysSince, euro } from "@/lib/format";
+import { addDaysIso, dateDe, daysSince, euro } from "@/lib/format";
 import type { LostReason } from "@/db/schema";
 import { LostDialog } from "./deal-board";
 import { Badge, btnPrimary, btnQuiet, Empty, FormError, Textarea, Money } from "./ui";
@@ -20,7 +20,7 @@ type FollowUp = {
 };
 
 // „Nachgefasst“: Notiz und neue Frist (Vorschlag in 10 Tagen)
-function FollowUpForm({ deal, today, onDone }: { deal: FollowUp; today: string; onDone: () => void }) {
+function FollowUpForm({ deal, today, onDone, className = "mx-5 mb-3" }: { deal: Pick<FollowUp, "id">; today: string; onDone: () => void; className?: string }) {
   const [state, action, pending] = useActionState(followUpDealAction.bind(null, deal.id), undefined);
   const wasPending = useRef(false);
   useEffect(() => {
@@ -31,7 +31,7 @@ function FollowUpForm({ deal, today, onDone }: { deal: FollowUp; today: string; 
   const [date, setDate] = useState(addDaysIso(today, 10));
   const set = (days: number) => setDate(addDaysIso(today, days));
   return (
-    <form action={action} className="mx-5 mb-3 flex flex-col gap-2.5 rounded-xl bg-bg p-3">
+    <form action={action} className={`${className} flex flex-col gap-2.5 rounded-xl bg-bg p-3`}>
       <label>
         <span className="sr-only">Notiz</span>
         <Textarea name="body" rows={2} autoFocus placeholder="Was ist rausgekommen? (optional)" className="bg-surface" />
@@ -108,5 +108,25 @@ export function FollowUps({ deals, competitors, today }: { deals: FollowUp[]; co
         />
       )}
     </>
+  );
+}
+
+// Auf der Vorgangsseite (30.11.2026): Kunde meldet sich und braucht noch Zeit oder vergleicht.
+// Frist sofort setzen, nicht erst, wenn das Angebot nach 10 Tagen in „Angebote nachfassen“ auftaucht.
+export function DealFollowUp({ dealId, followUpDate, today }: { dealId: number; followUpDate: string | null; today: string }) {
+  const [open, setOpen] = useState(false);
+  const geplant = !!followUpDate && followUpDate > today;
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={btnQuiet}>
+          Nachgefasst / neue Frist
+        </button>
+        <span className="text-[13px] text-muted">
+          {geplant ? `Nachfassen ab ${dateDe(followUpDate)}` : "Ohne Frist erscheint das Angebot nach 10 Tagen unter „Angebote nachfassen“."}
+        </span>
+      </div>
+      {open && <FollowUpForm deal={{ id: dealId }} today={today} onDone={() => setOpen(false)} className="" />}
+    </div>
   );
 }
