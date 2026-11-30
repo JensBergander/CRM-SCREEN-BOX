@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, companies, dealPayerId, deals, lexwareVouchers, voucherFiles, type Deal, type LexwareVoucher, type Stage } from "@/db/schema";
 import { companyForLexwareContact } from "./lexware";
+import { refreshLexwareRejectTasks } from "./lexware-reject";
 import { changeStage, createDeal } from "./pipeline";
 
 const API = "https://api.lexware.io/v1";
@@ -307,6 +308,7 @@ export async function reconcileDeals(): Promise<string[]> {
     .where(and(notInArray(deals.stage, ["verloren", "bezahlt"]), isNotNull(companies.lexwareId)));
   if (!active.length) {
     log.push(...(await handleFreshVouchers()));
+    log.push(...(await refreshLexwareRejectTasks()));
     return log;
   }
 
@@ -379,6 +381,7 @@ export async function reconcileDeals(): Promise<string[]> {
   }
 
   log.push(...(await handleFreshVouchers()));
+  log.push(...(await refreshLexwareRejectTasks()));
 
   // Positionen und PDF der Belege laufender Vorgänge sichern (holt Fehlendes nach, höchstens 10 pro Lauf).
   // Abgeschlossene Vorgänge werden übersprungen, damit gelöschte PDF-Kopien nicht wiederkommen.

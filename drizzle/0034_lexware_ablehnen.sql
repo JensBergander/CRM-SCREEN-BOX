@@ -1,0 +1,1 @@
+ALTER TABLE `tasks` MODIFY COLUMN `kind` enum('nachfassen','rechnung','zahlung','jahrestermin','produktion','lexware_ablehnen');

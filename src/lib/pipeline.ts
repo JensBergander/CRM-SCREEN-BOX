@@ -5,6 +5,7 @@ import { activities, deals, tasks, type LostReason, type Stage } from "@/db/sche
 import { syncDealCalendar } from "./calendar";
 import { addDaysIso, todayIso } from "./format";
 import { LOST_REASON_LABEL, STAGE_LABEL } from "./labels";
+import { refreshLexwareRejectTasks } from "./lexware-reject";
 import { refreshPaymentTasks } from "./payments";
 import { CONFIRMED, syncDealWebsite } from "./website";
 
@@ -148,6 +149,8 @@ export async function changeStage(
   });
   if (!from) return;
   if (to === "rechnung") await refreshPaymentTasks([dealId]);
+  // im CRM abgelehnt: Angebot in Lexware noch offen → Erinnerung, es dort abzulehnen (und umgekehrt wieder schließen)
+  if (to === "verloren" || from === "verloren") await refreshLexwareRejectTasks([dealId]);
   // Kalender: „(unbestätigt)“ bis zur Beauftragung, gelöscht bei „Verloren“; Website-Event erst ab „Beauftragt“
   if (CONFIRMED.includes(from) !== CONFIRMED.includes(to) || from === "verloren" || to === "verloren") {
     await syncDealCalendar(dealId);

@@ -239,6 +239,13 @@
       "when": 1795980943309,
       "tag": "0033_aufgabe_produktion",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1796056622867,
+      "tag": "0034_lexware_ablehnen",
+      "breakpoints": true
     }
   ]
 }

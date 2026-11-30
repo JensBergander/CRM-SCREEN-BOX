@@ -49,7 +49,7 @@ export type CompanyKind = (typeof COMPANY_KINDS)[number];
 
 // „jahrestermin“: Erinnerung an ein wiederkehrendes Projekt (Vorjahrestermin minus 3 Monate)
 // „produktion“: Nachfassen nach einem Produktionstermin („Wie war es?“), entfällt ab „Erledigt“
-export const TASK_KINDS = ["nachfassen", "rechnung", "zahlung", "jahrestermin", "produktion"] as const;
+export const TASK_KINDS = ["nachfassen", "rechnung", "zahlung", "jahrestermin", "produktion", "lexware_ablehnen"] as const;
 // „termin“: vergangener Termin aus dem Outlook-Kalender (mit Firma), darunter deine Notiz dazu
 export const ACTIVITY_TYPES = ["notiz", "anruf", "phase", "mail", "termin"] as const;
 
