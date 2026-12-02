@@ -30,24 +30,28 @@ export interface RankingBericht {
 const BLAU = "#257de0";
 const ROT = "#ec4647";
 
-export async function rankingBericht(): Promise<RankingBericht | null> {
+/** Bericht holen, mit Grund, falls es nicht klappt (für /api/cron/ranking-check) */
+export async function rankingAbruf(): Promise<{ bericht: RankingBericht | null; grund: string }> {
   const key = process.env.RANKING_BERICHT_KEY;
-  if (!key) return null;
+  if (!key) return { bericht: null, grund: "RANKING_BERICHT_KEY ist im CRM nicht eingetragen" };
   try {
     const res = await fetch(process.env.RANKING_BERICHT_URL ?? "https://screen-box.de/api/ranking-bericht", {
       headers: { "x-ranking-key": key },
       cache: "no-store",
       signal: AbortSignal.timeout(60_000),
     });
-    if (!res.ok) {
-      console.error("Ranking-Bericht:", res.status);
-      return null;
-    }
-    return (await res.json()) as RankingBericht;
+    if (res.status === 401) return { bericht: null, grund: "Website lehnt den Schlüssel ab (Wert im CRM und auf screen-box.de verschieden oder auf der Website nicht gesetzt)" };
+    if (!res.ok) return { bericht: null, grund: `Website antwortet mit ${res.status}` };
+    return { bericht: (await res.json()) as RankingBericht, grund: "ok" };
   } catch (err) {
-    console.error("Ranking-Bericht nicht erreichbar:", err);
-    return null;
+    return { bericht: null, grund: `Website nicht erreichbar: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+export async function rankingBericht(): Promise<RankingBericht | null> {
+  const { bericht, grund } = await rankingAbruf();
+  if (!bericht) console.error("Ranking-Bericht:", grund);
+  return bericht;
 }
 
 function escape(s: string) {
