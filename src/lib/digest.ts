@@ -5,6 +5,7 @@ import { appState, companies, deals, lexwareVouchers } from "@/db/schema";
 import { addDaysIso, dateDe, daysSince, euro, todayIso } from "./format";
 import { graphPost, mailboxes } from "./graph";
 import { followUpDue, listInbox, listTasks, pendingVouchers } from "./queries";
+import { rankingBericht, rankingHtml, type RankingBericht } from "./ranking";
 
 const APP_URL = () => process.env.APP_URL ?? "https://crm.screen-box.de";
 
@@ -84,7 +85,7 @@ function escape(s: string) {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 }
 
-function renderHtml(sections: Section[]) {
+function renderHtml(sections: Section[], ranking: RankingBericht | null) {
   const body = sections
     .map(
       (s) => `<h2 style="font-size:16px;margin:28px 0 8px;color:#1d1d1f">${escape(s.title)} (${s.rows.length})</h2>
@@ -97,20 +98,22 @@ function renderHtml(sections: Section[]) {
         .join("")}</table>`,
     )
     .join("");
+  const einleitung = sections.length ? "Guten Morgen, hier ist alles, was im CRM gerade offen ist." : "Guten Morgen, im CRM ist gerade nichts offen.";
   return `<div style="font-family:-apple-system,Inter,Arial,sans-serif;max-width:640px;color:#1d1d1f">
-<p style="font-size:15px">Guten Morgen, hier ist alles, was im CRM gerade offen ist.</p>${body}
+<p style="font-size:15px">${einleitung}</p>${body}${ranking ? rankingHtml(ranking) : ""}
 <p style="margin-top:32px"><a href="${APP_URL()}" style="background:#1d1d1f;color:#fff;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:600">CRM öffnen</a></p></div>`;
 }
 
 export async function sendDigest(): Promise<{ sent: boolean; total: number }> {
-  const { sections, total } = await buildDigest();
-  if (total === 0) return { sent: false, total };
+  const [{ sections, total }, ranking] = await Promise.all([buildDigest(), rankingBericht()]);
+  // Seit 02.12.2026 auch ohne offene Punkte, wenn es Ranking-Zahlen gibt
+  if (total === 0 && !ranking) return { sent: false, total };
   const from = mailboxes()[0];
   const to = process.env.DIGEST_TO ?? from;
   await graphPost(`/users/${encodeURIComponent(from)}/sendMail`, {
     message: {
-      subject: `CRM: ${total} offene Punkte für diese Woche`,
-      body: { contentType: "HTML", content: renderHtml(sections) },
+      subject: total ? `CRM: ${total} offene Punkte für diese Woche` : "CRM: Wochenüberblick mit Google-Rankings",
+      body: { contentType: "HTML", content: renderHtml(sections, ranking) },
       toRecipients: [{ emailAddress: { address: to } }],
     },
     saveToSentItems: false,
