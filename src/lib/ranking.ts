@@ -16,7 +16,11 @@ import "server-only";
  * Balken als Tabellenzellen mit bgcolor, damit auch Outlook sie zeigt.
  */
 
-export interface RankingZeile { anfrage: string; anfang: number | null; ende: number | null; gewinn: number | null; impressionen: number; klicks: number }
+export interface RankingZeile {
+  anfrage: string; anfang: number | null; ende: number | null; gewinn: number | null; impressionen: number; klicks: number
+  /** 'handy': Am Computer fragt vor allem ein Programm ab, die Website zählt nur Handy-Suchen (02.12.2026) */
+  quelle?: "alle" | "handy"
+}
 export interface RankingBericht {
   von: string
   bis: string
@@ -74,7 +78,7 @@ function veraenderungsTabelle(titel: string, zeilen: RankingZeile[], farbe: stri
     .map((z) => {
       const g = z.gewinn ?? 0;
       return `<tr>
-<td style="padding:7px 12px 7px 0;border-top:1px solid #e5e5ea;font-size:14px;color:#1d1d1f">${escape(z.anfrage)}<br><span style="font-size:12px;color:#6e6e73">Platz ${platz(z.anfang)} → ${platz(z.ende)}</span></td>
+<td style="padding:7px 12px 7px 0;border-top:1px solid #e5e5ea;font-size:14px;color:#1d1d1f">${escape(z.anfrage)}<br><span style="font-size:12px;color:#6e6e73">Platz ${platz(z.anfang)} → ${platz(z.ende)}${z.quelle === "handy" ? " · am Handy" : ""}</span></td>
 <td width="96" style="padding:7px 8px 7px 0;border-top:1px solid #e5e5ea;vertical-align:middle">${balken((Math.abs(g) / max) * 90, farbe)}</td>
 <td width="62" align="right" style="padding:7px 0;border-top:1px solid #e5e5ea;font-size:14px;font-weight:600;color:#1d1d1f;white-space:nowrap">${g > 0 ? "▲ +" : "▼ −"}${platz(Math.abs(g))}</td>
 </tr>`;
@@ -94,7 +98,7 @@ function topTabelle(zeilen: RankingZeile[]) {
         z.gewinn == null ? `<span style="color:${BLAU}">neu</span>` : Math.abs(z.gewinn) < 1 ? `<span style="color:#6e6e73">gleich</span>` : z.gewinn > 0 ? `<span style="color:${BLAU}">▲ +${platz(z.gewinn)}</span>` : `<span style="color:${ROT}">▼ −${platz(Math.abs(z.gewinn))}</span>`;
       return `<tr>
 <td width="26" style="padding:7px 0;border-top:1px solid #e5e5ea;font-size:13px;color:#6e6e73">${i + 1}.</td>
-<td style="padding:7px 12px 7px 0;border-top:1px solid #e5e5ea;font-size:14px;color:#1d1d1f">${escape(z.anfrage)}<br><span style="font-size:12px;color:#6e6e73">${z.impressionen.toLocaleString("de-DE")} Impressionen · ${z.klicks} Klicks · ${trend}</span></td>
+<td style="padding:7px 12px 7px 0;border-top:1px solid #e5e5ea;font-size:14px;color:#1d1d1f">${escape(z.anfrage)}<br><span style="font-size:12px;color:#6e6e73">${z.impressionen.toLocaleString("de-DE")} Impressionen · ${z.klicks} Klicks · ${trend}${z.quelle === "handy" ? " · am Handy" : ""}</span></td>
 <td width="96" style="padding:7px 8px 7px 0;border-top:1px solid #e5e5ea;vertical-align:middle">${balken(breite, BLAU)}</td>
 <td width="62" align="right" style="padding:7px 0;border-top:1px solid #e5e5ea;font-size:14px;font-weight:600;color:#1d1d1f;white-space:nowrap">Platz ${platz(z.ende)}</td>
 </tr>`;
@@ -109,7 +113,7 @@ export function rankingHtml(r: RankingBericht) {
   const kachel = (zahl: number, text: string, farbe: string) =>
     `<td width="25%" style="padding:10px 12px;border:1px solid #e5e5ea;border-radius:10px;background:#fafafa"><span style="display:block;font-size:22px;font-weight:700;color:#1d1d1f">${zahl}</span><span style="font-size:12px;color:#6e6e73"><span style="color:${farbe}">●</span> ${text}</span></td>`;
   return `<h2 style="font-size:16px;margin:32px 0 4px;color:#1d1d1f">Google-Rankings</h2>
-<p style="font-size:13px;color:#6e6e73;margin:0 0 12px">${tagDe(r.von)} bis ${tagDe(r.bis)}: die ersten zwei Wochen gegen die letzten zwei. Nur echte Suchen mit Leistung oder Ort, ohne Tracker.</p>
+<p style="font-size:13px;color:#6e6e73;margin:0 0 12px">${tagDe(r.von)} bis ${tagDe(r.bis)}: die ersten zwei Wochen gegen die letzten zwei. Nur echte Suchen mit Leistung oder Ort, ohne Tracker. „Am Handy“: Am Computer fragt bei diesem Begriff vor allem ein Programm ab, gezählt sind nur Handy-Suchen.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="6" border="0" style="border-collapse:separate;margin:0 -6px"><tr>
 ${kachel(k.gewonnen, "Plätze gewonnen", BLAU)}${kachel(k.verloren, "Plätze verloren", ROT)}${kachel(k.neuAufSeite1, "neu auf Seite 1", BLAU)}${kachel(k.vonSeite1, "von Seite 1 gerutscht", ROT)}
 </tr></table>
