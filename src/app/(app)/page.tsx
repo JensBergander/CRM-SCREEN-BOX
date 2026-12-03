@@ -190,12 +190,12 @@ export default async function StartPage() {
         </Card>
         )}
 
-        <Card title="Nächste Produktionstage" aside={<Link href="/planung" className="text-[13px] text-muted">Planung</Link>}>
-          {upcoming.length === 0 && <Empty>In den nächsten 14 Tagen ist keine Produktion geplant.</Empty>}
+        <Card title="Nächste Termine: Produktion & Nachbearbeitung" aside={<Link href="/planung" className="text-[13px] text-muted">Planung</Link>}>
+          {upcoming.length === 0 && <Empty>In den nächsten 14 Tagen ist keine Produktion oder Nachbearbeitung geplant.</Empty>}
           {upcoming.map((p, i) => {
             // Anfrage/Angebot: nur reserviert (Outlook „Mit Vorbehalt“) – grau gestrichelt; bestätigt – grün gestrichelt
             const reserved = p.stage === "anfrage" || p.stage === "angebot";
-            const map = !!Number(p.hasMap) && !!p.location;
+            const map = !!Number(p.hasMap) && !!p.location && p.art === "produktion";
             return (
             <div key={`${p.dealId}-${p.day}-${i}`} className="flex items-center border-t border-line-soft">
             <Link href={`/vorgaenge/${p.dealId}`} className="flex min-w-0 flex-1 items-center gap-3.5 py-3.5 pl-5 pr-2 hover:bg-bg/60">
@@ -209,7 +209,8 @@ export default async function StartPage() {
                 <p className="truncate text-sm font-semibold">{p.company} · {p.title}</p>
                 <p className="truncate text-[13px] text-muted">
                   {reserved && <span className="font-semibold">{STAGE_LABEL[p.stage]} · reserviert · </span>}
-                  {p.startTime}–{p.endTime}{p.location && ` · ${p.location}`}
+                  {p.startTime}–{p.endTime}
+                  {p.art === "nachbearbeitung" ? " · Nachbearbeitung im Homeoffice" : p.location && ` · ${p.location}`}
                 </p>
               </div>
             </Link>

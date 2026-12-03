@@ -49,6 +49,10 @@ export type CompanyKind = (typeof COMPANY_KINDS)[number];
 
 // „jahrestermin“: Erinnerung an ein wiederkehrendes Projekt (Vorjahrestermin minus 3 Monate)
 // „produktion“: Nachfassen nach einem Produktionstermin („Wie war es?“), entfällt ab „Erledigt“
+// Art eines Vorgangs: Produktion vor Ort (mit anschließender Nachbearbeitung) oder nur Nachbearbeitung zu Hause
+// (Material kommt vom Kunden). Bei „nachbearbeitung“ sind die Tage in production_days Arbeitszeiten im Homeoffice.
+export const DEAL_ARTEN = ["produktion", "nachbearbeitung"] as const;
+export type DealArt = (typeof DEAL_ARTEN)[number];
 export const TASK_KINDS = ["nachfassen", "rechnung", "zahlung", "jahrestermin", "produktion", "lexware_ablehnen"] as const;
 // „termin“: vergangener Termin aus dem Outlook-Kalender (mit Firma), darunter deine Notiz dazu
 // „whatsapp“: per iPhone-Kurzbefehl geteilte WhatsApp-Nachricht, einer Firma zugeordnet
@@ -149,6 +153,7 @@ export const deals = mysqlTable(
     billingCompanyId: int("billing_company_id").references(() => companies.id, { onDelete: "set null" }),
     title: varchar("title", { length: 255 }).notNull(),
     stage: mysqlEnum("stage", STAGES).notNull().default("anfrage"),
+    art: mysqlEnum("art", DEAL_ARTEN).notNull().default("produktion"),
     amountNet: decimal("amount_net", { precision: 12, scale: 2 }),
     projectDate: date("project_date", { mode: "string" }),
     offerNumber: varchar("offer_number", { length: 64 }),

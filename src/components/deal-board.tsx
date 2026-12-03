@@ -36,8 +36,10 @@ function cardHint(deal: DealRow, today: string, payment?: Payment, shoot?: strin
       return { text: since <= 0 ? "heute verschickt" : `seit ${days(since)} offen`, danger: stale, title: stale ? "Bitte nachfassen" : undefined };
     case "beauftragt": {
       const next = shoot ?? (deal.projectDate && deal.projectDate >= today ? deal.projectDate : null);
-      if (next) return { text: next === today ? "Dreh heute" : `Dreh ${short(next)}` };
-      return { text: "ohne Drehtermin", danger: stale, title: "Kein Produktionstag geplant" };
+      // Nur Nachbearbeitung: erste Arbeitszeit im Homeoffice statt Drehtag
+      const what = deal.art === "nachbearbeitung" ? "Nachbearbeitung" : "Dreh";
+      if (next) return { text: next === today ? `${what} heute` : `${what} ${short(next)}` };
+      return { text: deal.art === "nachbearbeitung" ? "ohne Termin" : "ohne Drehtermin", danger: stale, title: "Kein Termin geplant" };
     }
     case "bearbeitung":
       if (deal.postEnd && deal.postEnd >= today) return { text: `fertig bis ${short(deal.postEnd)}` };

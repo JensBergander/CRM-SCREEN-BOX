@@ -1,0 +1,1 @@
+ALTER TABLE `deals` ADD `art` enum('produktion','nachbearbeitung') DEFAULT 'produktion' NOT NULL;

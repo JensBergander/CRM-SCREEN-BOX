@@ -167,7 +167,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
               <div className="px-5 pb-5 pt-2">
                 <PlanningForm key={JSON.stringify(planning)} dealId={deal.id} initial={planning} />
               </div>
-              {websiteConfigured() && (
+              {websiteConfigured() && deal.art === "produktion" && (
                 <WebsiteEventPanel
                   dealId={deal.id}
                   confirmed={CONFIRMED.includes(deal.stage)}

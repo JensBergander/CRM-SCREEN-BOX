@@ -147,7 +147,7 @@ export function EditDealForm({ deal, contacts, companies }: { deal: Deal; contac
         <Field label="Betrag netto (€)">
           <Input name="amountNet" className="money" inputMode="decimal" defaultValue={deal.amountNet?.replace(".", ",") ?? ""} />
         </Field>
-        <Field label="Projektdatum">
+        <Field label="Projektdatum" hint="folgt automatisch dem ersten Termin aus der Planung">
           <DateInput name="projectDate" defaultValue={deal.projectDate ?? ""} full />
         </Field>
         <Field label="Angebotsnr. (Lexware)">

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, deals, tasks, type LostReason, type Stage } from "@/db/schema";
+import { activities, deals, tasks, type DealArt, type LostReason, type Stage } from "@/db/schema";
 import { syncDealCalendar } from "./calendar";
 import { addDaysIso, todayIso } from "./format";
 import { LOST_REASON_LABEL, STAGE_LABEL } from "./labels";
@@ -87,6 +87,10 @@ async function applyStageEffects(tx: Tx, dealId: number, to: Stage, from: Stage 
 
 export type NewDeal = {
   companyId: number;
+  art?: DealArt;
+  postStart?: string | null;
+  postEnd?: string | null;
+  postEndPlanned?: string | null;
   contactId?: number | null;
   title: string;
   stage: Stage;

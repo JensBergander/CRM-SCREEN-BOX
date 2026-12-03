@@ -56,7 +56,8 @@ export async function syncDealWebsite(dealId: number): Promise<void> {
   const days = await db.select().from(productionDays).where(eq(productionDays.dealId, dealId)).orderBy(asc(productionDays.day), asc(productionDays.startTime));
 
   try {
-    if (!CONFIRMED.includes(deal.stage) || !days.length) {
+    // Nur Nachbearbeitung (Arbeit im Homeoffice) ist kein Event
+    if (!CONFIRMED.includes(deal.stage) || !days.length || deal.art !== "produktion") {
       await removeEvent(deal);
       return;
     }
@@ -197,7 +198,7 @@ export async function retryWebsiteSync(): Promise<number> {
       .select({ id: deals.id })
       .from(deals)
       .innerJoin(productionDays, eq(productionDays.dealId, deals.id))
-      .where(and(inArray(deals.stage, CONFIRMED), isNull(deals.websiteEventId)))
+      .where(and(inArray(deals.stage, CONFIRMED), isNull(deals.websiteEventId), eq(deals.art, "produktion")))
       .groupBy(deals.id)
       .having(sql`max(${productionDays.day}) >= ${todayIso()}`);
     ids = rows.map((r) => r.id);

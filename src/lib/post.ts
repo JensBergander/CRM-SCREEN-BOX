@@ -46,8 +46,8 @@ export async function extendPost(dealId: number, until: string) {
     dealId,
     type: "phase",
     body: deal.postEnd
-      ? `${deal.title}: Postproduktion verlängert bis ${dateDe(until)} (+${days} ${days === 1 ? "Tag" : "Tage"}, geplant war ${dateDe(deal.postEndPlanned ?? deal.postEnd)})`
-      : `${deal.title}: Postproduktion fertig bis ${dateDe(until)}`,
+      ? `${deal.title}: Nachbearbeitung verlängert bis ${dateDe(until)} (+${days} ${days === 1 ? "Tag" : "Tage"}, geplant war ${dateDe(deal.postEndPlanned ?? deal.postEnd)})`
+      : `${deal.title}: Nachbearbeitung fertig bis ${dateDe(until)}`,
   });
 }
 

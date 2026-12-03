@@ -6,6 +6,8 @@ import { addDaysIso, todayIso } from "./format";
 
 export type ScheduleRow = {
   dealId: number;
+  // „nachbearbeitung“: die Tage sind Arbeitszeiten im Homeoffice, keine Produktion
+  art: "produktion" | "nachbearbeitung";
   title: string;
   company: string;
   stage: string;
@@ -33,7 +35,7 @@ export async function scheduleBetween(from: string, to: string): Promise<Schedul
 
   const [rows, days] = await Promise.all([
     db
-      .select({ id: deals.id, title: deals.title, stage: deals.stage, location: deals.location, lat: deals.locationLat, postStart: deals.postStart, postEnd: deals.postEnd, company: companies.name })
+      .select({ id: deals.id, art: deals.art, title: deals.title, stage: deals.stage, location: deals.location, lat: deals.locationLat, postStart: deals.postStart, postEnd: deals.postEnd, company: companies.name })
       .from(deals)
       .innerJoin(companies, eq(companies.id, deals.companyId))
       .where(and(inArray(deals.id, ids), ne(deals.stage, "verloren"))),
@@ -51,6 +53,7 @@ export async function scheduleBetween(from: string, to: string): Promise<Schedul
     .map((r) => ({
       overrun: overrunOf(r, days.filter((d) => d.dealId === r.id).map((d) => d.day)),
       dealId: r.id,
+      art: r.art,
       title: r.title,
       company: r.company,
       stage: r.stage,
@@ -78,6 +81,7 @@ export async function upcomingProductionDays(from: string, to: string) {
       startTime: productionDays.startTime,
       endTime: productionDays.endTime,
       dealId: deals.id,
+      art: deals.art,
       title: deals.title,
       stage: deals.stage,
       location: deals.location,

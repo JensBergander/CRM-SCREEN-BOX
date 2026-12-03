@@ -80,9 +80,9 @@ function externalAttendees(e: GraphEvent): Attendee[] {
   return [...new Map(all.map((a) => [a.email, a])).values()];
 }
 
-// Vom CRM eingetragene Produktionstermine erkennen: Betreff „Produktion: …“ und Link auf den Vorgang im Text
+// Vom CRM eingetragene Termine erkennen: Betreff „Produktion: …“ bzw. „Nachbearbeitung: …“ und Link auf den Vorgang im Text
 function productionDealId(e: GraphEvent): number | null {
-  if (!e.subject?.startsWith("Produktion:")) return null;
+  if (!e.subject?.startsWith("Produktion:") && !e.subject?.startsWith("Nachbearbeitung:")) return null;
   const m = e.bodyPreview?.match(/\/vorgaenge\/(\d+)/);
   return m ? Number(m[1]) : null;
 }
@@ -362,7 +362,8 @@ async function lastProductionDays(rows: (typeof calendarEvents.$inferSelect)[]) 
   const dealIds = [...new Set(rows.map((r) => r.dealId!))];
   if (!dealIds.length) return [];
   const running = new Set(
-    (await db.select({ id: deals.id }).from(deals).where(and(inArray(deals.id, dealIds), inArray(deals.stage, REVIEW_STAGES)))).map((d) => d.id),
+    // nur Produktionen vor Ort; nach Arbeitszeiten im Homeoffice („Nur Nachbearbeitung“) fragt das CRM nicht
+    (await db.select({ id: deals.id }).from(deals).where(and(inArray(deals.id, dealIds), inArray(deals.stage, REVIEW_STAGES), eq(deals.art, "produktion")))).map((d) => d.id),
   );
   const lastDay = new Map(
     (await db.select({ dealId: productionDays.dealId, day: sql<string>`max(${productionDays.day})` }).from(productionDays).where(inArray(productionDays.dealId, dealIds)).groupBy(productionDays.dealId)).map(

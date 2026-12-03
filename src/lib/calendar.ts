@@ -5,6 +5,7 @@ import { companies, contacts, deals, productionDays } from "@/db/schema";
 import { selectContacts } from "./people";
 import { graphSend, mailboxes } from "./graph";
 import { CONFIRMED } from "./website";
+import { HOME } from "./home";
 
 // Produktionstermine eines Vorgangs im Kalender von office@ abbilden. Das CRM führt:
 // Änderungen in Outlook werden nicht zurückgelesen, sondern beim nächsten Abgleich überschrieben.
@@ -28,8 +29,16 @@ type Context = {
   contact: { name: string; phone: string | null; email: string | null } | null;
 };
 
-// Mit Koordinaten zeigen Outlook und iPhone eine Karte und starten die Navigation
+// Mit Koordinaten zeigen Outlook und iPhone eine Karte und starten die Navigation.
+// Nachbearbeitung: immer das Homeoffice, damit im geteilten Kalender klar ist, dass Jens zu Hause arbeitet.
 function eventLocation(deal: typeof deals.$inferSelect) {
+  if (deal.art === "nachbearbeitung") {
+    return {
+      displayName: HOME.label,
+      locationType: "default",
+      address: { street: HOME.street, postalCode: HOME.zip, city: HOME.city, countryOrRegion: HOME.country },
+    };
+  }
   if (!deal.location) return undefined;
   if (deal.locationLat === null || deal.locationLng === null) return { displayName: deal.location };
   return {
@@ -50,11 +59,14 @@ function eventLocation(deal: typeof deals.$inferSelect) {
 function eventBody(ctx: Context, start: string, end: string, startTime: string) {
   const { deal } = ctx;
   const confirmed = CONFIRMED.includes(deal.stage);
+  const home = deal.art === "nachbearbeitung";
   // Link zuerst: Outlook liefert beim Lesen nur die ersten 255 Zeichen
   const blocks = [
     `Vorgang im CRM: ${crmLink(deal.id)}`,
     deal.number && `Projekt ${deal.number}`,
-    deal.location &&
+    home && ["Nachbearbeitung im Homeoffice", HOME.label],
+    !home &&
+      deal.location &&
       ["Drehort", deal.location, deal.locationLat !== null && deal.locationLng !== null && `Route: https://maps.google.com/?q=${deal.locationLat.toFixed(6)},${deal.locationLng.toFixed(6)}`],
     ctx.contact && ["Ansprechpartner", ctx.contact.name, ctx.contact.phone && `Telefon ${ctx.contact.phone}`, ctx.contact.email],
     deal.notes && ["Notiz", deal.notes],
@@ -64,14 +76,15 @@ function eventBody(ctx: Context, start: string, end: string, startTime: string) 
     .map((b) => (Array.isArray(b) ? b.filter(Boolean).join("\n") : b));
   return {
     // Bis zur Beauftragung nur reserviert
-    subject: `Produktion: ${deal.title} · ${ctx.companyName}${confirmed ? "" : " (unbestätigt)"}`,
+    subject: `${home ? "Nachbearbeitung" : "Produktion"}: ${deal.title} · ${ctx.companyName}${confirmed ? "" : " (unbestätigt)"}`,
     body: { contentType: "text", content: blocks.join("\n\n") },
     start: { dateTime: start, timeZone: TZ },
     end: { dateTime: end, timeZone: TZ },
     location: eventLocation(deal),
     showAs: confirmed ? "busy" : "tentative",
     isReminderOn: true,
-    reminderMinutesBeforeStart: reminderMinutes(startTime),
+    // zu Hause reicht eine halbe Stunde vorher, für Produktionen am Vorabend
+    reminderMinutesBeforeStart: home ? 30 : reminderMinutes(startTime),
   };
 }
 
@@ -114,7 +127,9 @@ export async function syncDealCalendar(dealId: number): Promise<void> {
 
   try {
     const active = row.deal.stage !== "verloren" && days.length > 0;
-    if (!active || row.deal.blockContinuous) {
+    // „Durchgehend blocken“ gibt es nur für Produktionen
+    const continuous = row.deal.blockContinuous && row.deal.art === "produktion";
+    if (!active || continuous) {
       for (const d of days) {
         await deleteEvent(mailbox, d.eventId);
         if (d.eventId) await db.update(productionDays).set({ eventId: null }).where(eq(productionDays.id, d.id));
@@ -125,7 +140,7 @@ export async function syncDealCalendar(dealId: number): Promise<void> {
       await db.update(deals).set({ calendarEventId: null, calendarError: null }).where(eq(deals.id, dealId));
       return;
     }
-    if (row.deal.blockContinuous) {
+    if (continuous) {
       const first = days[0];
       const last = days[days.length - 1];
       const id = await upsertEvent(

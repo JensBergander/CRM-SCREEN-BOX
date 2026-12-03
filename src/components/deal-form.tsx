@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { createDealAction } from "@/app/(app)/actions";
 import { ContactSelect } from "./people-picker";
 import { CompanyNameField } from "./company-name-field";
@@ -19,6 +19,8 @@ export function DealForm({ companies, preset, quick, today, fromMail, fromNote, 
   fromNote?: { id: number; title: string } | null;
 }) {
   const [state, action, pending] = useActionState(createDealAction, undefined);
+  const [art, setArt] = useState<"produktion" | "nachbearbeitung">("produktion");
+  const [postStart, setPostStart] = useState(quick ? today : "");
 
   return (
     <form action={action} className="flex max-w-xl flex-col gap-4 rounded-2xl bg-surface p-6">
@@ -47,10 +49,45 @@ export function DealForm({ companies, preset, quick, today, fromMail, fromNote, 
         />
       </Field>
 
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-[13px] font-semibold text-muted">Art</legend>
+        <input type="hidden" name="art" value={art} />
+        <div role="radiogroup" aria-label="Art" className="flex w-fit flex-wrap rounded-full bg-line p-1">
+          {([["produktion", "Produktion vor Ort"], ["nachbearbeitung", "Nur Nachbearbeitung"]] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={art === value}
+              onClick={() => setArt(value)}
+              className={`inline-flex min-h-9 items-center rounded-full px-4 text-[13px] font-semibold ${art === value ? "bg-surface text-ink shadow-sm" : "text-muted"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">
+          {art === "produktion"
+            ? "Du bist beim Kunden (Dreh, Fotoshooting, Event), danach Nachbearbeitung zu Hause."
+            : "Material kommt vom Kunden, du arbeitest nur im Homeoffice (Schnitt, Bildbearbeitung)."}
+        </p>
+      </fieldset>
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
-        <Field label={quick ? "Termin" : "Projektdatum"}>
-          <DateInput name="projectDate" defaultValue={quick ? today : undefined} full />
-        </Field>
+        {art === "produktion" ? (
+          <Field label="Produktion am (ungefähr)" hint="Genaue Tage und Uhrzeiten später in der Planung">
+            <DateInput name="projectDate" defaultValue={quick ? today : undefined} full />
+          </Field>
+        ) : (
+          <>
+            <Field label="Start">
+              <DateInput name="postStart" value={postStart} onChange={setPostStart} full />
+            </Field>
+            <Field label="Abgabe" hint="Arbeitszeiten für den Kalender später in der Planung">
+              <DateInput name="postEnd" min={postStart || undefined} full />
+            </Field>
+          </>
+        )}
         <Field label="Betrag netto (€)">
           <Input name="amountNet" className="money" inputMode="decimal" placeholder="optional" />
         </Field>

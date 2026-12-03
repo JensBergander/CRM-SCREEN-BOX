@@ -42,8 +42,9 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planung
         <li key={r.dealId}>
           <Link href={`/vorgaenge/${r.dealId}`} className="font-semibold hover:underline">{r.company} · {r.title}</Link>
           <span className="block text-muted">
-            {r.days.map((x) => `${dateDe(x.day)} ${x.startTime}–${x.endTime}`).join(", ") || "keine Produktionstage"}
-            {r.postStart && r.postEnd && ` · Postproduktion ${dateDe(r.postStart)} bis ${dateDe(r.postEnd)}`}
+            {r.art === "nachbearbeitung" && r.days.length > 0 && "Homeoffice "}
+            {r.days.map((x) => `${dateDe(x.day)} ${x.startTime}–${x.endTime}`).join(", ") || (r.art === "nachbearbeitung" ? "ohne Arbeitszeiten" : "keine Produktionstage")}
+            {r.postStart && r.postEnd && ` · Nachbearbeitung ${dateDe(r.postStart)} bis ${dateDe(r.postEnd)}`}
             {r.overrun && <span className="text-danger-ink"> · Ende offen, geschätzt bis {dateDe(r.overrun.to)}</span>}
           </span>
           {r.location && (
@@ -62,8 +63,8 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planung
       <PageHeader
         area="planung"
         title="Planung"
-        sub={`${dateDe(start)} bis ${dateDe(end)} · Produktion kräftig, Postproduktion hell, Ende offen rot gestrichelt${
-          accuracy ? ` · deine Postproduktion dauert im Schnitt ${accuracyText(accuracy.factor)} (${accuracy.count} Projekte)` : ""
+        sub={`${dateDe(start)} bis ${dateDe(end)} · Produktion kräftig, Nachbearbeitung hell (Kästchen: Arbeitszeit im Homeoffice), Ende offen rot gestrichelt${
+          accuracy ? ` · deine Nachbearbeitung dauert im Schnitt ${accuracyText(accuracy.factor)} (${accuracy.count} Projekte)` : ""
         }`}
       >
         <div className="flex items-center gap-1">
@@ -88,7 +89,7 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planung
 
       <Card>
         {rows.length === 0 ? (
-          <Empty>In diesem Zeitraum sind keine Produktionen oder Postproduktionen geplant.</Empty>
+          <Empty>In diesem Zeitraum sind keine Produktionen oder Nachbearbeitungen geplant.</Empty>
         ) : (
           <div className="relative overflow-x-auto">
             <div style={{ minWidth: 240 + days.length * DAY_W }}>
@@ -117,12 +118,13 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planung
                     const prod = r.days.find((x) => x.day === d);
                     const post = r.postStart && r.postEnd && d >= r.postStart && d <= r.postEnd;
                     const over = !prod && !post && r.overrun && d >= r.overrun.from && d <= r.overrun.to;
+                    const home = r.art === "nachbearbeitung";
                     const label = prod
-                      ? `${dateDe(d)}: Produktion ${prod.startTime}–${prod.endTime}`
+                      ? `${dateDe(d)}: ${home ? "Nachbearbeitung (Homeoffice)" : "Produktion"} ${prod.startTime}–${prod.endTime}`
                       : post
-                        ? `${dateDe(d)}: Postproduktion`
+                        ? `${dateDe(d)}: Nachbearbeitung`
                         : over
-                          ? `${dateDe(d)}: Postproduktion, Ende offen (geschätzt)`
+                          ? `${dateDe(d)}: Nachbearbeitung, Ende offen (geschätzt)`
                           : undefined;
                     return (
                       <div
@@ -134,7 +136,8 @@ export default async function PlanningPage({ searchParams }: PageProps<"/planung
                         aria-label={label}
                       >
                         {d === today && <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-ink/50" aria-hidden="true" />}
-                        {prod && <span className="relative h-6 w-[22px] rounded-[4px] bg-accent" />}
+                        {prod && !home && <span className="relative h-6 w-[22px] rounded-[4px] bg-accent" />}
+                        {prod && home && <span className="relative h-6 w-[22px] rounded-[4px] bg-accent-soft ring-2 ring-inset ring-accent" />}
                         {!prod && post && <span className="relative h-3 w-full bg-accent-soft ring-1 ring-inset ring-accent/30" />}
                         {over && <span className="relative h-3 w-full border-y-2 border-dashed border-danger bg-danger-soft/60" />}
                       </div>

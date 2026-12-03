@@ -12,6 +12,7 @@ const dealWithCompany = {
   number: deals.number,
   title: deals.title,
   stage: deals.stage,
+  art: deals.art,
   amountNet: deals.amountNet,
   offerNumber: deals.offerNumber,
   invoiceNumber: deals.invoiceNumber,

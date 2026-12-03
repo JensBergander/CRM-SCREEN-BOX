@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { activities, activityPeople, appState, companies, COMPANY_KINDS, contacts, people, dealSuppliers, taskPeople, deals, emails, LOST_REASONS, mailIgnore, productionDays, STAGES, tasks, whatsappMessages, type Email } from "@/db/schema";
+import { activities, activityPeople, appState, companies, COMPANY_KINDS, DEAL_ARTEN, type DealArt, contacts, people, dealSuppliers, taskPeople, deals, emails, LOST_REASONS, mailIgnore, productionDays, STAGES, tasks, whatsappMessages, type Email } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { suggestFolderName, tidyMailText, todayIso } from "@/lib/format";
 import {
@@ -98,6 +98,12 @@ export async function createDealAction(_: FormState, form: FormData): Promise<Fo
     notes: text(form, "notes"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  // Art: Produktion vor Ort (ungefährer Termin) oder nur Nachbearbeitung (Start und Abgabe)
+  const art: DealArt = form.get("art") === "nachbearbeitung" ? "nachbearbeitung" : "produktion";
+  const isoOrNull = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const postStart = art === "nachbearbeitung" ? isoOrNull(text(form, "postStart")) : null;
+  const postEnd = art === "nachbearbeitung" ? isoOrNull(text(form, "postEnd")) : null;
+  if (postStart && postEnd && postEnd < postStart) return { error: "Die Abgabe liegt vor dem Start." };
   const companyId = await resolveCompany(form);
   if (!companyId) return { error: "Bitte eine Firma auswählen oder neu eingeben." };
 
@@ -106,6 +112,9 @@ export async function createDealAction(_: FormState, form: FormData): Promise<Fo
   const [mail] = mailId ? await db.select().from(emails).where(eq(emails.id, mailId)) : [];
   const id = await createDeal({
     ...parsed.data,
+    art,
+    // Nur Nachbearbeitung: Zeitraum statt Produktionsdatum; das Projektdatum ist der Start
+    ...(art === "nachbearbeitung" && { projectDate: postStart, postStart, postEnd, postEndPlanned: postEnd }),
     companyId,
     // „niemand Bestimmtes“ zählt; den Absender der Mail nur, wenn das Feld fehlt und er zur Firma gehört
     contactId: await dealContact(form, companyId, mail?.contactId ?? null),
@@ -325,6 +334,8 @@ export type PlaceGeo = Omit<Place, "label" | "website">;
 export type LocalPlace = { label: string; hint: string; geo: PlaceGeo | null };
 
 export type Planning = {
+  // Produktion vor Ort oder nur Nachbearbeitung im Homeoffice (dann sind die Tage Arbeitszeiten zu Hause)
+  art: DealArt;
   location: string;
   place: PlaceGeo | null;
   localPlaces: LocalPlace[];
@@ -367,6 +378,7 @@ export async function loadPlanningAction(dealId: number): Promise<Planning | nul
   }
 
   return {
+    art: deal.art,
     location: deal.location ?? "",
     place: geoOf(deal),
     localPlaces,
@@ -386,6 +398,7 @@ function geoOf(deal: typeof deals.$inferSelect): PlaceGeo | null {
 }
 
 const planningSchema = z.object({
+  art: z.enum(DEAL_ARTEN),
   location: z.string().trim().max(500),
   place: z
     .object({
@@ -402,7 +415,7 @@ const planningSchema = z.object({
       z
         .object({
           id: z.number().optional(),
-          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bitte für jeden Produktionstag ein Datum angeben."),
+          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bitte für jeden Termin ein Datum angeben."),
           startTime: z.string().regex(/^\d{2}:\d{2}$/, "Bitte Uhrzeiten angeben."),
           endTime: z.string().regex(/^\d{2}:\d{2}$/, "Bitte Uhrzeiten angeben."),
         })
@@ -420,7 +433,7 @@ export async function savePlanningAction(dealId: number, input: Planning, beauft
   const parsed = planningSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const data = parsed.data;
-  if (data.postStart && data.postEnd && data.postEnd < data.postStart) return { error: "Der Zieltag der Postproduktion liegt vor dem Starttag." };
+  if (data.postStart && data.postEnd && data.postEnd < data.postStart) return { error: "Die Abgabe der Nachbearbeitung liegt vor dem Starttag." };
 
   const existing = await db.select().from(productionDays).where(eq(productionDays.dealId, dealId));
   const keep = new Set(data.days.map((d) => d.id).filter(Boolean));
@@ -441,9 +454,13 @@ export async function savePlanningAction(dealId: number, input: Planning, beauft
     else await db.insert(productionDays).values({ ...values, dealId });
   }
   const firstDay = [...data.days].sort((a, b) => a.day.localeCompare(b.day))[0]?.day;
+  // Nur Nachbearbeitung: kein Drehort (der Kalender nimmt das Homeoffice), kein durchgehendes Blocken
+  const home = data.art === "nachbearbeitung";
+  if (home) data.location = "";
   await db
     .update(deals)
     .set({
+      art: data.art,
       location: data.location || null,
       // Koordinaten nur zusammen mit einem Drehort; Freitext hat keine
       locationStreet: data.location && data.place ? data.place.street : null,
@@ -457,9 +474,9 @@ export async function savePlanningAction(dealId: number, input: Planning, beauft
       // Solange die Postproduktion noch nicht begonnen hat, ist ein geänderter Zieltag der Plan (für die Schätzgenauigkeit);
       // danach zählt er als Verlängerung
       ...((!data.postStart || data.postStart >= todayIso()) && { postEndPlanned: data.postEnd || null }),
-      blockContinuous: data.blockContinuous,
-      // Projektdatum (und Ordnername) folgen dem ersten Produktionstag
-      ...(firstDay && { projectDate: firstDay }),
+      blockContinuous: home ? false : data.blockContinuous,
+      // Projektdatum (und Ordnername) folgen dem ersten Termin, sonst dem Start der Nachbearbeitung
+      ...((firstDay || data.postStart) && { projectDate: firstDay ?? data.postStart }),
     })
     .where(eq(deals.id, dealId));
   const [current] = beauftragen === true ? await db.select({ stage: deals.stage }).from(deals).where(eq(deals.id, dealId)) : [];
