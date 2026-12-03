@@ -1642,7 +1642,7 @@ export async function assignWhatsappAction(messageId: number, companyId: number,
       dealId: deal?.id ?? null,
       type: "whatsapp",
       body: message.sender ? `${message.sender}:\n${message.body}` : message.body,
-      createdAt: message.receivedAt,
+      createdAt: message.sentAt ?? message.receivedAt,
     });
     await tx.update(whatsappMessages).set({ status: "zugeordnet", companyId, activityId: row.insertId }).where(eq(whatsappMessages.id, messageId));
     return row.insertId;

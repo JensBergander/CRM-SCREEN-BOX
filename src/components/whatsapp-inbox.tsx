@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { FolderPlus, MessageCircle, X } from "lucide-react";
 import { assignWhatsappAction, ignoreWhatsappAction } from "@/app/(app)/actions";
-import { relativeTime } from "@/lib/format";
+import { relativeTime, whenDe } from "@/lib/format";
 import type { WhatsappRow } from "@/lib/queries";
 import { btnPrimary, btnQuiet, Empty, FormError, Input, Select } from "./ui";
 
@@ -51,7 +51,7 @@ function WhatsappItem({ row, companies, deals }: { row: WhatsappRow; companies: 
     <li className="border-t border-line-soft px-5 py-4">
       <p className="flex items-center gap-1.5 text-xs text-muted">
         <MessageCircle size={13} aria-hidden="true" />
-        WhatsApp{m.sender && <> von <span className="font-semibold text-ink">{m.sender}</span></>} · geteilt {relativeTime(m.receivedAt)}
+        WhatsApp{m.sender && <> von <span className="font-semibold text-ink">{m.sender}</span></>}{m.sentAt && <> · geschrieben {whenDe(m.sentAt)}</>} · geteilt {relativeTime(m.receivedAt)}
       </p>
       <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.body}</p>
 

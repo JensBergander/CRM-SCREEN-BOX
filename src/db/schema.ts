@@ -321,8 +321,10 @@ export const whatsappMessages = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     body: text("body").notNull(),
-    // Absender, falls im Kurzbefehl angegeben (WhatsApp gibt ihn beim Teilen nicht mit)
+    // Absender und Zeitpunkt: aus dem WhatsApp-Kopf „[03.12.26, 17:04:12] Name:“ gelesen (nur beim Kopieren
+    // mehrerer Nachrichten / Chat-Export), sonst aus dem Kurzbefehl („von“) bzw. leer
     sender: varchar("sender", { length: 255 }),
+    sentAt: timestamp("sent_at"),
     receivedAt: timestamp("received_at").notNull().defaultNow(),
     status: mysqlEnum("status", MAIL_STATUS).notNull().default("neu"),
     companyId: int("company_id").references(() => companies.id, { onDelete: "set null" }),
