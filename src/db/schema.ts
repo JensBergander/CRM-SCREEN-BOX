@@ -51,7 +51,8 @@ export type CompanyKind = (typeof COMPANY_KINDS)[number];
 // „produktion“: Nachfassen nach einem Produktionstermin („Wie war es?“), entfällt ab „Erledigt“
 export const TASK_KINDS = ["nachfassen", "rechnung", "zahlung", "jahrestermin", "produktion", "lexware_ablehnen"] as const;
 // „termin“: vergangener Termin aus dem Outlook-Kalender (mit Firma), darunter deine Notiz dazu
-export const ACTIVITY_TYPES = ["notiz", "anruf", "phase", "mail", "termin"] as const;
+// „whatsapp“: per iPhone-Kurzbefehl geteilte WhatsApp-Nachricht, einer Firma zugeordnet
+export const ACTIVITY_TYPES = ["notiz", "anruf", "phase", "mail", "termin", "whatsapp"] as const;
 
 const timestamps = {
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -307,6 +308,24 @@ export const taskPeople = mysqlTable(
 );
 
 export const MAIL_STATUS = ["neu", "zugeordnet", "ignoriert"] as const;
+
+// Per iPhone-Kurzbefehl geteilte WhatsApp-Nachrichten (POST /api/teilen). Der Text bleibt hier gespeichert,
+// auch wenn die Nachricht in WhatsApp gelöscht wird. Zugeordnet wird sie als Zeitleisten-Eintrag „whatsapp“.
+export const whatsappMessages = mysqlTable(
+  "whatsapp_messages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    body: text("body").notNull(),
+    // Absender, falls im Kurzbefehl angegeben (WhatsApp gibt ihn beim Teilen nicht mit)
+    sender: varchar("sender", { length: 255 }),
+    receivedAt: timestamp("received_at").notNull().defaultNow(),
+    status: mysqlEnum("status", MAIL_STATUS).notNull().default("neu"),
+    companyId: int("company_id").references(() => companies.id, { onDelete: "set null" }),
+    activityId: int("activity_id").references(() => activities.id, { onDelete: "set null" }),
+  },
+  (t) => [index("whatsapp_status_idx").on(t.status, t.receivedAt)],
+);
+export type WhatsappMessage = typeof whatsappMessages.$inferSelect;
 
 export const emails = mysqlTable(
   "emails",

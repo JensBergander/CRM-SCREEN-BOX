@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, lt, lte, max, ne, or, sql, sum, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, lt, lte, max, ne, notInArray, or, sql, sum, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { db } from "@/db";
-import { activities, activityPeople, companies, contacts, people, dealSuppliers, taskPeople, deals, emails, lexwareVouchers, mailSync, productionDays, tasks, voucherFiles, type CompanyKind, type Email } from "@/db/schema";
+import { activities, activityPeople, companies, contacts, people, dealSuppliers, taskPeople, deals, emails, lexwareVouchers, mailSync, productionDays, tasks, voucherFiles, whatsappMessages, type CompanyKind, type Email } from "@/db/schema";
 import { lexwareUrl, usedVoucherKeys, waitingDeals, type LineItem } from "./lexware-sync";
 import { addDaysIso, todayIso } from "./format";
 import { contactCols, current, fullName, likeWord, selectContacts } from "./people";
@@ -936,4 +936,33 @@ export async function contactOptions(companyId: number, keep?: number | null) {
     personId: c.personId,
     name: `${fullName(c)}${c.companyId !== companyId ? " (andere Firma)" : c.endedAt ? " (früher)" : ""}`,
   }));
+}
+
+// WhatsApp-Nachrichten aus dem iPhone-Kurzbefehl für den Posteingang
+export async function listWhatsapp(view: "offen" | "alle") {
+  return db
+    .select({ message: whatsappMessages, companyName: companies.name, dealId: activities.dealId, dealTitle: deals.title })
+    .from(whatsappMessages)
+    .leftJoin(companies, eq(companies.id, whatsappMessages.companyId))
+    .leftJoin(activities, eq(activities.id, whatsappMessages.activityId))
+    .leftJoin(deals, eq(deals.id, activities.dealId))
+    .where(view === "offen" ? eq(whatsappMessages.status, "neu") : undefined)
+    // offene zuerst, Ignorierte ans Ende
+    .orderBy(sql`field(${whatsappMessages.status}, 'neu', 'zugeordnet', 'ignoriert')`, desc(whatsappMessages.receivedAt))
+    .limit(200);
+}
+export type WhatsappRow = Awaited<ReturnType<typeof listWhatsapp>>[number];
+
+export async function whatsappOpenCount() {
+  const [row] = await db.select({ n: count() }).from(whatsappMessages).where(eq(whatsappMessages.status, "neu"));
+  return row?.n ?? 0;
+}
+
+// laufende Vorgänge je Firma, z. B. um eine WhatsApp-Nachricht direkt einem Vorgang zuzuordnen
+export async function openDealOptions() {
+  return db
+    .select({ id: deals.id, title: deals.title, companyId: deals.companyId })
+    .from(deals)
+    .where(notInArray(deals.stage, ["verloren", "bezahlt"]))
+    .orderBy(desc(deals.stageChangedAt));
 }

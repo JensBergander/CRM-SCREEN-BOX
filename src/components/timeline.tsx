@@ -11,6 +11,7 @@ import {
   FolderPlus,
   Mail,
   MailOpen,
+  MessageCircle,
   MessageSquare,
   MoreHorizontal,
   Paperclip,
@@ -37,8 +38,8 @@ export type MailContacts = {
   known: Record<number, { personId: number; name: string }>;
 };
 
-const ICON = { notiz: MessageSquare, anruf: Phone, phase: ArrowRightLeft, mail: Mail, termin: CalendarDays };
-const LABEL = { notiz: "Notiz", anruf: "Anruf", phase: "Phase", mail: "Mail", termin: "Termin" };
+const ICON = { notiz: MessageSquare, anruf: Phone, phase: ArrowRightLeft, mail: Mail, termin: CalendarDays, whatsapp: MessageCircle };
+const LABEL = { notiz: "Notiz", anruf: "Anruf", phase: "Phase", mail: "Mail", termin: "Termin", whatsapp: "WhatsApp" };
 const FILTERS = { alle: "Alle", notizen: "Notizen", anrufe: "Anrufe", mails: "Mails" } as const;
 type Filter = keyof typeof FILTERS | "aufgaben";
 
@@ -48,7 +49,7 @@ function matches(item: Item, filter: Filter) {
   if (filter === "mails") return item.kind === "email" || item.activity.type === "mail";
   if (item.kind === "email") return false;
   // Termine aus Outlook tragen deine Notiz zum Gespräch: sie stehen unter „Notizen“
-  return filter === "notizen" ? item.activity.type === "notiz" || item.activity.type === "termin" : filter === "anrufe" ? item.activity.type === "anruf" : false;
+  return filter === "notizen" ? item.activity.type === "notiz" || item.activity.type === "termin" || item.activity.type === "whatsapp" : filter === "anrufe" ? item.activity.type === "anruf" : false;
 }
 
 // company: Kunde des Projekts, wenn Projekte mehrerer Kunden zur Wahl stehen (bei Lieferanten)
@@ -371,7 +372,7 @@ function EditActivity({ activity, who, people, onDone }: { activity: Activity; w
   return (
     <form action={action} className="mt-1 flex flex-col gap-2.5 rounded-xl bg-bg p-3">
       {/* ein Termin aus Outlook bleibt ein Termin */}
-      {activity.type !== "termin" && (
+      {activity.type !== "termin" && activity.type !== "whatsapp" && (
         <div role="radiogroup" aria-label="Art" className="flex gap-1.5">
           {(["notiz", "anruf"] as const).map((k) => (
             <label key={k} className={pill(kind === k)}>
@@ -401,7 +402,7 @@ function ActivityEntry({ activity: a, who, people, projects, today }: { activity
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const Icon = ICON[a.type];
-  const editable = a.type === "notiz" || a.type === "anruf" || a.type === "termin";
+  const editable = a.type === "notiz" || a.type === "anruf" || a.type === "termin" || a.type === "whatsapp";
   // Verlorene Vorgänge hervorheben, damit Grund und Notiz beim nächsten Kontakt auffallen
   const lost = a.type === "phase" && a.body.includes("→ Abgelehnt / Verloren");
   const remove = () =>
@@ -443,7 +444,7 @@ function ActivityEntry({ activity: a, who, people, projects, today }: { activity
         {mode === "delete" && (
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-danger-soft/60 p-3 text-sm">
             <span className="flex-1">
-              {a.type === "anruf" ? "Diesen Anruf" : a.type === "termin" ? "Diesen Termin-Eintrag (in Outlook bleibt er)" : "Diese Notiz"} wirklich löschen?
+              {a.type === "anruf" ? "Diesen Anruf" : a.type === "termin" ? "Diesen Termin-Eintrag (in Outlook bleibt er)" : a.type === "whatsapp" ? "Diesen WhatsApp-Eintrag (die Nachricht bleibt im Posteingang gespeichert)" : "Diese Notiz"} wirklich löschen?
             </span>
             <button type="button" disabled={pending} onClick={remove} className={`${btnQuiet} text-danger-ink`}>{pending ? "Löscht …" : "Löschen"}</button>
             <button type="button" disabled={pending} onClick={() => setMode("view")} className={btnQuiet}>Abbrechen</button>

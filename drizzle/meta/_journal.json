@@ -246,6 +246,13 @@
       "when": 1796056622867,
       "tag": "0034_lexware_ablehnen",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1796311922101,
+      "tag": "0035_whatsapp",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { activities, activityPeople, appState, companies, COMPANY_KINDS, contacts, people, dealSuppliers, taskPeople, deals, emails, LOST_REASONS, mailIgnore, productionDays, STAGES, tasks, type Email } from "@/db/schema";
+import { activities, activityPeople, appState, companies, COMPANY_KINDS, contacts, people, dealSuppliers, taskPeople, deals, emails, LOST_REASONS, mailIgnore, productionDays, STAGES, tasks, whatsappMessages, type Email } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { suggestFolderName, tidyMailText, todayIso } from "@/lib/format";
 import {
@@ -742,7 +742,7 @@ function whenFromForm(form: FormData): Date | undefined | "invalid" {
 // Nur Notizen, Anrufe und Termin-Einträge lassen sich ändern; Phasenwechsel und verschickte Mails halten fest, was passiert ist
 async function editableActivity(activityId: number) {
   const [row] = await db.select().from(activities).where(eq(activities.id, activityId));
-  return row && (row.type === "notiz" || row.type === "anruf" || row.type === "termin") ? row : null;
+  return row && (row.type === "notiz" || row.type === "anruf" || row.type === "termin" || row.type === "whatsapp") ? row : null;
 }
 
 // Notiz oder Anruf nachträglich ändern: Text, Art, Zeitpunkt und „Mit wem?“ (das Projekt über die Pill im Eintrag)
@@ -754,8 +754,8 @@ export async function updateActivityAction(activityId: number, _: FormState, for
   if (!body) return { error: "Bitte etwas eintragen." };
   const when = whenFromForm(form);
   if (when === "invalid") return { error: WHEN_ERROR };
-  // ein Termin bleibt ein Termin; Notiz und Anruf lassen sich ineinander umwandeln
-  const type = row.type === "termin" ? "termin" : form.get("type") === "anruf" ? "anruf" : "notiz";
+  // Termin und WhatsApp bleiben, was sie sind; Notiz und Anruf lassen sich ineinander umwandeln
+  const type = row.type === "termin" || row.type === "whatsapp" ? row.type : form.get("type") === "anruf" ? "anruf" : "notiz";
   const companyId = row.companyId ?? (row.dealId ? (await db.select({ c: deals.companyId }).from(deals).where(eq(deals.id, row.dealId)))[0]?.c ?? null : null);
   const personIds = await peopleFromForm(form, companyId);
   await db.transaction(async (tx) => {
@@ -1607,4 +1607,38 @@ export async function reviewAppointmentAction(eventId: number, _: FormState, for
   await reviewAppointment(eventId, { note: text(form, "note") ?? undefined, dealId: Number(text(form, "dealId")) || null, followUp });
   refresh();
   return {};
+}
+
+// WhatsApp-Nachricht (iPhone-Kurzbefehl) einer Firma und optional einem laufenden Vorgang zuordnen:
+// sie wird ein Zeitleisten-Eintrag „WhatsApp“ zum Zeitpunkt des Teilens; die Nachricht selbst bleibt gespeichert
+export async function assignWhatsappAction(messageId: number, companyId: number, dealId: number | null): Promise<{ error?: string; activityId?: number }> {
+  await getCurrentUser();
+  const [message] = await db.select().from(whatsappMessages).where(eq(whatsappMessages.id, messageId));
+  if (!message) return { error: "Nachricht nicht gefunden." };
+  if (message.activityId) return { activityId: message.activityId };
+  const [company] = await db.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId));
+  if (!company) return { error: "Bitte eine Firma aus der Liste wählen." };
+  const [deal] = dealId ? await db.select({ id: deals.id }).from(deals).where(and(eq(deals.id, dealId), eq(deals.companyId, companyId))) : [];
+  const activityId = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(activities).values({
+      companyId,
+      dealId: deal?.id ?? null,
+      type: "whatsapp",
+      body: message.sender ? `${message.sender}:\n${message.body}` : message.body,
+      createdAt: message.receivedAt,
+    });
+    await tx.update(whatsappMessages).set({ status: "zugeordnet", companyId, activityId: row.insertId }).where(eq(whatsappMessages.id, messageId));
+    return row.insertId;
+  });
+  refresh();
+  return { activityId };
+}
+
+export async function ignoreWhatsappAction(messageId: number, ignored = true) {
+  await getCurrentUser();
+  await db
+    .update(whatsappMessages)
+    .set({ status: ignored ? "ignoriert" : "neu" })
+    .where(and(eq(whatsappMessages.id, messageId), isNull(whatsappMessages.activityId)));
+  refresh();
 }

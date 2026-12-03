@@ -22,7 +22,10 @@ export default async function NewDealPage({ searchParams }: PageProps<"/vorgaeng
   const fromMail = mailRow
     ? { id: mailRow.mail.id, subject: mailRow.mail.subject ?? "", from: mailRow.mail.fromName ?? mailRow.mail.fromAddress ?? "" }
     : null;
-  const fromNote = note ? { id: note.id, title: note.body.split("\n")[0].slice(0, 200) } : null;
+  // WhatsApp mit Absender beginnt mit „Name:“ – dann ist die zweite Zeile der Anfang der Nachricht
+  const noteLines = note?.body.split("\n") ?? [];
+  const firstLine = note?.type === "whatsapp" && noteLines.length > 1 && noteLines[0].endsWith(":") ? noteLines[1] : noteLines[0];
+  const fromNote = note ? { id: note.id, title: (firstLine ?? "").slice(0, 200) } : null;
 
   // Ansprechpartner vorauswählen: Absender der Mail, sonst die (einzige) Person der Notiz, sonst den einzigen Kontakt der Firma
   const contacts = preset ? await contactOptions(preset.id) : [];
@@ -43,7 +46,7 @@ export default async function NewDealPage({ searchParams }: PageProps<"/vorgaeng
           fromMail
             ? `Aus der Mail „${fromMail.subject}“ von ${fromMail.from}`
             : fromNote
-              ? `Aus der Notiz „${fromNote.title}“`
+              ? `Aus der ${note?.type === "whatsapp" ? "WhatsApp-Nachricht" : "Notiz"} „${fromNote.title}“`
               : quick
               ? "Startet direkt als „Beauftragt“, ohne Angebot, z. B. nach einem Anruf"
               : "Anfrage, Angebot oder Auftrag erfassen"

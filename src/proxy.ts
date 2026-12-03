@@ -10,6 +10,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // api/cron prüft selbst einen geheimen Schlüssel
-  matcher: ["/((?!login|api/auth|api/cron|_next|favicon.ico|robots.txt).*)"],
+  // api/cron und api/teilen (iPhone-Kurzbefehl) prüfen selbst einen geheimen Schlüssel
+  matcher: ["/((?!login|api/auth|api/cron|api/teilen|_next|favicon.ico|robots.txt).*)"],
 };
