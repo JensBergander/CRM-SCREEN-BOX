@@ -116,7 +116,7 @@ export async function NetworkCard({ company }: { company: { id: number; name: st
                       ["Führerschein und Auto", yes(d.auto)],
                       ["Arbeitet unter deinem Namen", yes(d.whiteLabel)],
                       ["Betriebshaftpflicht", yes(d.haftpflicht)],
-                      ["Drohne", d.drohne],
+                      ["Drohnenführerschein", d.drohne],
                       ["Arbeitsweise mit Kunden", d.arbeitsweise],
                       ...(d.preisliste ? [["Öffentliche Preisliste", <Out key="p" href={d.preisliste} />] as [string, ReactNode]] : []),
                     ]}

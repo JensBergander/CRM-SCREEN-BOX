@@ -4,20 +4,23 @@
 // „tag“-Preise werden im Vergleich zusätzlich auf die Stunde umgerechnet
 export type PriceUnit = "tag" | "halbtag" | "stunde" | "stueck";
 export type PriceField = { key: string; label: string; short: string; unit: PriceUnit; hint?: string };
-export type ServiceField = { key: string; label: string; software?: boolean; prices: PriceField[] };
+// software: freies Textfeld neben der Berufserfahrung, je Leistung anders beschriftet (gespeichert immer unter „software“)
+export type ServiceField = { key: string; label: string; software?: { label: string; placeholder: string }; prices: PriceField[] };
 
 const day = (key: string, label: string, short: string): PriceField => ({ key, label, short, unit: "tag" });
 const half: PriceField = { key: "halbtag", label: "Halber Tag", short: "½ Tag", unit: "halbtag" };
 const hour: PriceField = { key: "stunde", label: "Stundensatz", short: "Stunde", unit: "stunde" };
 const gear = [day("tag_mit", "Tagessatz mit eigenem Equipment", "Tag mit Equipment"), day("tag_ohne", "Tagessatz ohne Equipment", "Tag ohne Equipment")];
 
+const cameras = { label: "Mit welchen Kameras hast du Erfahrung?", placeholder: "z. B. Canon, Blackmagic, Sony" };
+
 // key = Kategorie der Lieferanten (Einstellungen → Kategorien); „Sonstiges“ hat keine
 export const SERVICES: ServiceField[] = [
-  { key: "Videograf", label: "Kamera / Video", prices: [...gear, half, { key: "ueberstunde", label: "Überstunde", short: "Überstunde", unit: "stunde" }] },
+  { key: "Videograf", label: "Kamera / Video", software: cameras, prices: [...gear, half, { key: "ueberstunde", label: "Überstunde", short: "Überstunde", unit: "stunde" }] },
   {
     key: "Cutter",
     label: "Schnitt / Postproduktion",
-    software: true,
+    software: { label: "Software", placeholder: "z. B. DaVinci Resolve, Fusion" },
     prices: [
       day("tag_remote", "Tagessatz remote", "Tag remote"),
       day("tag_vorort", "Tagessatz vor Ort", "Tag vor Ort"),
@@ -28,10 +31,10 @@ export const SERVICES: ServiceField[] = [
   {
     key: "Fotograf",
     label: "Fotografie",
-    software: true,
+    software: cameras,
     prices: [day("tag", "Tagessatz", "Tag"), half, hour, { key: "retusche", label: "Retusche pro Bild", short: "Retusche / Bild", unit: "stueck" }],
   },
-  { key: "Drohnenoperator", label: "Drohne", prices: [day("tag", "Tagessatz mit Drohne", "Tag"), half, { key: "einsatz", label: "Kurzeinsatz bis 2 Stunden", short: "Kurzeinsatz", unit: "stueck" }] },
+  { key: "Drohnenoperator", label: "Drohne", software: { label: "Hersteller und Modell", placeholder: "z. B. DJI Mavic Pro" }, prices: [day("tag", "Tagessatz mit Drohne", "Tag"), half, { key: "einsatz", label: "Kurzeinsatz bis 2 Stunden", short: "Kurzeinsatz", unit: "stueck" }] },
   { key: "Ton", label: "Ton", prices: [...gear, half] },
   { key: "Licht", label: "Licht", prices: [...gear, half] },
   {
@@ -44,9 +47,9 @@ export const SERVICES: ServiceField[] = [
     ],
   },
   { key: "Visagist", label: "Make-up / Haare", prices: [day("tag", "Tagessatz", "Tag"), half, { key: "person", label: "Pro Person", short: "pro Person", unit: "stueck" }] },
-  { key: "Grafik", label: "Grafik / Motion Design", software: true, prices: [day("tag", "Tagessatz", "Tag"), hour] },
+  { key: "Grafik", label: "Grafik / Motion Design", software: { label: "Software", placeholder: "z. B. Illustrator, Fusion" }, prices: [day("tag", "Tagessatz", "Tag"), hour] },
   { key: "Übersetzer", label: "Übersetzung", prices: [{ key: "wort", label: "Pro Wort", short: "pro Wort", unit: "stueck" }, hour, day("tag", "Tagessatz Dolmetschen", "Tag Dolmetschen")] },
-  { key: "Sonstiges", label: "Sonstiges", software: true, prices: [day("tag", "Tagessatz", "Tag"), half, hour] },
+  { key: "Sonstiges", label: "Sonstiges", software: { label: "Skills", placeholder: "Was kannst du besonders gut?" }, prices: [day("tag", "Tagessatz", "Tag"), half, hour] },
 ];
 export const serviceByKey = (key: string) => SERVICES.find((s) => s.key === key);
 
