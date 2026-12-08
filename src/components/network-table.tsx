@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { dateDe } from "@/lib/format";
-import { distanceKm, networkOverview } from "@/lib/network";
-import { LEVELS, price, serviceByKey, serviceName, taxMissing, type PriceField, type ProfileData } from "@/lib/network-fields";
+import { distanceKm, type NetworkEntry, type NetworkOverview } from "@/lib/network";
+import { isOwnService, LEVELS, price, serviceByKey, serviceName, taxMissing, type PriceField, type ProfileData } from "@/lib/network-fields";
 import { Stars } from "./rating";
 import { Badge, Card, Empty, Money } from "./ui";
 
-type Company = { id: number; name: string; city: string | null; rating: number | null };
+type Company = { id: number; name: string; city: string | null; rating: number | null; tags: string | null };
+
+const NO_ENTRY: NetworkEntry = { archived: false };
 
 function PriceCell({ data, service, field }: { data?: ProfileData; service: string; field: PriceField }) {
   const value = data?.leistungen.find((s) => s.key === service)?.preise[field.key];
@@ -20,15 +22,15 @@ function PriceCell({ data, service, field }: { data?: ProfileData; service: stri
   );
 }
 
-// Freelancer mit Profil oder offener Anfrage. Mit gewählter Kategorie stehen deren Preise als Spalten daneben.
-export async function NetworkTable({ rows, tag, params }: { rows: Company[]; tag?: string; params: Record<string, string | string[] | undefined> }) {
-  const { byCompany, self } = await networkOverview();
+// Alle Lieferanten mit Kategorie, dazu jeder mit Profil oder offener Anfrage. Mit gewählter Kategorie stehen deren Preise als Spalten daneben.
+export function NetworkTable({ rows, overview, tag, params }: { rows: Company[]; overview: NetworkOverview; tag?: string; params: Record<string, string | string[] | undefined> }) {
+  const { byCompany, self } = overview;
   const archive = params.archiv === "1";
   const service = tag ? serviceByKey(tag) : undefined;
   const sort = typeof params.sort === "string" ? params.sort : "name";
 
   const all = rows.flatMap((c) => {
-    const n = byCompany.get(c.id);
+    const n = byCompany.get(c.id) ?? (c.tags ? NO_ENTRY : null);
     if (!n) return [];
     const data = n.profile?.data;
     return [{ ...c, ...n, data, km: distanceKm(data?.plz, data?.land) }];
@@ -67,7 +69,7 @@ export async function NetworkTable({ rows, tag, params }: { rows: Company[]; tag
             </tr>
           </thead>
           <tbody>
-            {service && !archive && (
+            {service && !archive && isOwnService(service.key, self?.data) && (
               <tr className="border-t border-line-soft bg-bg align-top">
                 <th scope="row" className="px-3 py-3 text-left font-semibold">
                   Du selbst
@@ -91,7 +93,7 @@ export async function NetworkTable({ rows, tag, params }: { rows: Company[]; tag
                   {service ? (
                     service.prices.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-3 tabular-nums"><PriceCell data={r.data} service={service.key} field={p} /></td>)
                   ) : (
-                    <td className="px-3 py-3">{r.data?.leistungen.map(serviceName).join(", ") || <span className="text-muted">–</span>}</td>
+                    <td className="px-3 py-3">{r.data?.leistungen.map(serviceName).join(", ") || r.tags || <span className="text-muted">–</span>}</td>
                   )}
                   <td className="whitespace-nowrap px-3 py-3">{r.km !== null ? `${r.km} km` : <span className="text-muted">–</span>}<span className="block text-xs text-muted">{r.data?.ort ?? r.city}</span></td>
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-muted">
@@ -107,7 +109,7 @@ export async function NetworkTable({ rows, tag, params }: { rows: Company[]; tag
           </tbody>
         </table>
       </div>
-      {list.length === 0 && <Empty>{archive ? "Niemand archiviert." : "Hier ist noch niemand. Öffne einen Lieferanten und klicke auf „Profil anfragen“."}</Empty>}
+      {list.length === 0 && <Empty>{archive ? "Niemand archiviert." : "Hier ist noch niemand. Gib einem Lieferanten eine Kategorie oder klicke bei ihm auf „Profil anfragen“."}</Empty>}
       <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line-soft px-5 py-3 text-xs text-muted">
         <span>Preise netto. Entfernung: Luftlinie ab Aschaffenburg.{!service && " Wähle oben eine Kategorie, um Preise zu vergleichen."}</span>
         {(archived > 0 || archive) && <Link href={href({ archiv: archive ? undefined : "1" })} className="underline">{archive ? "Zurück zum Netzwerk" : `Archivierte (${archived})`}</Link>}

@@ -51,6 +51,9 @@ export const SERVICES: ServiceField[] = [
   { key: "Übersetzer", label: "Übersetzung", prices: [{ key: "wort", label: "Pro Wort", short: "pro Wort", unit: "stueck" }, hour, day("tag", "Tagessatz Dolmetschen", "Tag Dolmetschen")] },
   { key: "Sonstiges", label: "Sonstiges", software: { label: "Skills", placeholder: "Was kannst du besonders gut?" }, prices: [day("tag", "Tagessatz", "Tag"), half, hour] },
 ];
+// Zeile „Du selbst“ im Netzwerk: was Jens selbst anbietet, dazu alles, wofür eigene Sätze eingetragen sind
+const OWN_SERVICES = ["Videograf", "Cutter", "Fotograf", "Drohnenoperator"];
+export const isOwnService = (key: string, self?: ProfileData) => OWN_SERVICES.includes(key) || !!self?.leistungen.some((s) => s.key === key);
 export const serviceByKey = (key: string) => SERVICES.find((s) => s.key === key);
 
 export const LEVELS = { sehr_gut: "Sehr gut", gut: "Gut", grundwissen: "Grundwissen" } as const;

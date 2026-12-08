@@ -116,11 +116,11 @@ export async function requestDraft(companyId: number, request: NetworkRequest) {
   const end = `Der Link ist nur für dich und gilt bis ${longDate(request.expiresOn)}. Deine Angaben sehe nur ich, sie werden nicht veröffentlicht.\n\nViele Grüße\nJens`;
   const url = formUrl(request.token);
   const [subject, middle] = request.sentAt
-    ? ["Kurze Erinnerung: dein Profil für mein Freelancer-Netzwerk", `ich würde dich gern in mein Freelancer-Netzwerk aufnehmen, mir fehlen aber noch deine Angaben. Hier ist noch einmal dein Link:\n${url}`]
+    ? ["Kurze Erinnerung: dein Profil für SCREEN-BOX Freelancer-Netzwerk", `ich würde dich gern in mein Freelancer-Netzwerk aufnehmen, mir fehlen aber noch deine Angaben. Hier ist noch einmal dein Link:\n${url}`]
     : profile?.consentAt
       ? ["Sind deine Preise noch aktuell?", `du bist in meinem Freelancer-Netzwerk, und ich möchte deine Angaben auf den neuesten Stand bringen. Dein Profil ist schon ausgefüllt, schau bitte kurz drüber und ändere, was nicht mehr passt:\n${url}`]
       : [
-          "Dein Profil für mein Freelancer-Netzwerk",
+          "Dein Profil für SCREEN-BOX Freelancer-Netzwerk",
           `ich erweitere gern mein Netzwerk aus guten Freelancern, auf die ich bei passenden Projekten zurückgreifen kann. Ich würde mich freuen, wenn du dabei bist.\n\nTrag hier bitte ein, was du machst, welche Skills du hast und zu welchen Konditionen du Projekte mit mir umsetzen kannst:\n${url}\n\nDas dauert etwa 10 Minuten.`,
         ];
   return { id: request.id, url, to: profile?.data.email ?? contact?.email ?? company?.email ?? "", subject, body: `${hello}\n\n${middle}\n\n${end}`, expires: dateDe(request.expiresOn), reminder: !!request.sentAt };
@@ -370,9 +370,11 @@ async function newestProfiles() {
 }
 
 // Alles für die Ansicht „Netzwerk“: Profile, offene Anfragen, Stand
+export type NetworkEntry = { profile?: Awaited<ReturnType<typeof newestProfiles>>[number]; archived: boolean; request?: NetworkRequest };
+export type NetworkOverview = Awaited<ReturnType<typeof networkOverview>>;
 export async function networkOverview() {
   const [profiles, members, requests] = await Promise.all([newestProfiles(), db.select().from(networkMembers), db.select().from(networkRequests).where(isNotNull(networkRequests.companyId)).orderBy(networkRequests.id)]);
-  const byCompany = new Map<number, { profile?: (typeof profiles)[number]; archived: boolean; request?: NetworkRequest }>();
+  const byCompany = new Map<number, NetworkEntry>();
   const entry = (id: number) => byCompany.get(id) ?? byCompany.set(id, { archived: false }).get(id)!;
   for (const p of profiles) if (p.companyId !== null) entry(p.companyId).profile = p;
   for (const r of requests) if (requestState(r) === "offen") entry(r.companyId!).request = r;
