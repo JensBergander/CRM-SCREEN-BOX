@@ -6,6 +6,7 @@ import { archiveVoucherAction, dealFromVoucherAction, linkVoucherAction } from "
 import type { LexwareVoucher } from "@/db/schema";
 import { euro } from "@/lib/format";
 import type { Tone } from "@/lib/tones";
+import { openPdfBeside } from "./activity-dialog";
 import { Badge, btnQuiet, Empty, FormError, Money } from "./ui";
 
 type LineItem = { name: string; description: string | null; quantity: number | null; unitName: string | null; net: number | null; total: number | null; optional: boolean };
@@ -39,7 +40,15 @@ function VoucherRow({ v, action, showItems }: { v: VoucherView; action?: React.R
         </div>
         <Badge tone={status.tone}>{status.label}</Badge>
         {v.pdfUrl && (
-          <a href={v.pdfUrl} target="_blank" rel="noreferrer" className={linkClass} aria-label={`PDF von ${v.number} öffnen`}>
+          <a
+            href={v.pdfUrl}
+            target="_blank"
+            rel="noreferrer"
+            // während einer Notiz neben dem Fenster zeigen (außer mit Cmd/Strg/Umschalt)
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && openPdfBeside({ url: v.pdfUrl!, title: `${v.type === "invoice" ? "Rechnung" : "Angebot"} ${v.number}` })) e.preventDefault();
+            }}
+            className={linkClass} aria-label={`PDF von ${v.number} öffnen`}>
             <FileText size={14} aria-hidden="true" /> PDF
           </a>
         )}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { StickyNote } from "lucide-react";
 import type { RecentCompany } from "@/lib/queries";
-import { ActivityDialog, type ActivityKind } from "./activity-dialog";
+import { openActivity } from "./activity-dialog";
 import { CallAction } from "./call-menu";
 import { Empty } from "./ui";
 
@@ -20,7 +20,6 @@ function lastLabel(last: Date | null) {
 // Startseite: schnell zu den aktiven Kunden, mit Anruf und Schnellnotiz
 export function RecentCompanies({ items }: { items: RecentCompany[] }) {
   const [all, setAll] = useState(false);
-  const [dialog, setDialog] = useState<{ company: RecentCompany; kind: ActivityKind } | null>(null);
   const shown = all ? items : items.slice(0, SHOWN);
 
   return (
@@ -36,7 +35,23 @@ export function RecentCompanies({ items }: { items: RecentCompany[] }) {
               </p>
             </Link>
             <CallAction target={{ companyId: c.id, title: [c.name, c.contact].filter(Boolean).join(" · "), numbers: c.numbers, people: c.people, projects: c.projects }} className={icon} />
-            <button type="button" onClick={() => setDialog({ company: c, kind: "notiz" })} aria-label={`Notiz oder Anruf zu ${c.name} festhalten`} title="Notiz oder Anruf festhalten" className={icon}>
+            <button
+              type="button"
+              onClick={() =>
+                openActivity({
+                  companyId: c.id,
+                  dealId: null,
+                  projects: c.projects,
+                  title: [c.name, c.contact].filter(Boolean).join(" · "),
+                  people: c.people,
+                  initialPeople: c.contactPersonId ? [c.contactPersonId] : [],
+                  initialKind: "notiz",
+                })
+              }
+              aria-label={`Notiz oder Anruf zu ${c.name} festhalten`}
+              title="Notiz oder Anruf festhalten"
+              className={icon}
+            >
               <StickyNote size={18} aria-hidden="true" />
             </button>
           </li>
@@ -46,18 +61,6 @@ export function RecentCompanies({ items }: { items: RecentCompany[] }) {
         <button type="button" onClick={() => setAll(!all)} className="w-full border-t border-line-soft px-5 py-3 text-left text-[13px] font-semibold text-muted hover:text-ink">
           {all ? "Weniger anzeigen" : `Alle ${items.length} anzeigen`}
         </button>
-      )}
-      {dialog && (
-        <ActivityDialog
-          companyId={dialog.company.id}
-          dealId={null}
-          projects={dialog.company.projects}
-          title={[dialog.company.name, dialog.company.contact].filter(Boolean).join(" · ")}
-          people={dialog.company.people}
-          initialPeople={dialog.company.contactPersonId ? [dialog.company.contactPersonId] : []}
-          initialKind={dialog.kind}
-          onClose={() => setDialog(null)}
-        />
       )}
     </>
   );

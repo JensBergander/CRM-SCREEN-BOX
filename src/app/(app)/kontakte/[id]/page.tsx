@@ -167,6 +167,7 @@ export default async function ContactPage({ params, searchParams }: PageProps<"/
           <ActivityForm
             companyId={main?.contact.companyId ?? null}
             dealId={null}
+            title={call?.title ?? name}
             projects={ctx?.projects ?? []}
             numbers={call?.numbers ?? []}
             people={ctx ? pickPeople(ctx.staff) : [{ id: person.id, name }]}

@@ -88,7 +88,8 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
           extra={deal.websiteEventId && websiteConfigured() && <EventPhoto dealId={deal.id} image={deal.websiteImage && websiteImageUrl(deal.websiteImage)} />}
         />
         <div className="flex flex-wrap items-center gap-2">
-          {call && <ContactActions call={call} />}
+          {/* Anruf aus dem Vorgang gehört zu diesem Vorgang, nicht zum zuletzt bewegten der Firma */}
+          {call && <ContactActions call={{ ...call, projects: [{ id: deal.id, title: deal.title }, ...call.projects.filter((p) => p.id !== deal.id)] }} />}
           {/* Auf einen Blick: Anfrage/Angebot = noch offen (rot), ab Beauftragt = sicher (grün), Verloren grau */}
           <Badge tone={deal.stage === "verloren" ? STAGE_TONE.verloren : CONFIRMED.includes(deal.stage) ? "ok" : "danger"}>
             {STAGE_LABEL[deal.stage]}
@@ -162,7 +163,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
             <TaskForm companyId={deal.companyId} dealId={deal.id} people={staff} initialPeople={contactPerson} />
           </Card>
           <Card title="Verlauf">
-            <ActivityForm companyId={deal.companyId} dealId={deal.id} numbers={await phoneNumbers(deal.companyId, deal.id)} people={staff} initialPeople={contactPerson} />
+            <ActivityForm companyId={deal.companyId} dealId={deal.id} title={`${data.companyName} · ${deal.title}`} numbers={await phoneNumbers(deal.companyId, deal.id)} people={staff} initialPeople={contactPerson} />
             <Timeline items={data.timeline} peopleFor={{ [deal.companyId]: staff }} peopleOf={await peopleOfActivities(data.timeline.map((a) => a.id))} emails={data.emails} senders={data.senders} searchable projects={data.projects} today={todayIso()} />
           </Card>
         </div>

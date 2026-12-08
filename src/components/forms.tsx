@@ -21,7 +21,7 @@ import { RunningDot } from "./timeline";
 import { ContactSelect, PeoplePicker, type PickPerson } from "./people-picker";
 import { WhenField } from "./when-field";
 import { useSameName } from "./person-forms";
-import { ActivityDialog, type ActivityKind } from "./activity-dialog";
+import { openActivity, type ActivityKind } from "./activity-dialog";
 import { dial, NumberMenu } from "./call-menu";
 import type { PhoneNumber } from "@/lib/queries";
 import { btnPrimary, btnQuiet, Field, FormError, Input, Select, Textarea } from "./ui";
@@ -199,9 +199,11 @@ export function EditDealForm({ deal, contacts, companies, amountFrom }: { deal: 
   );
 }
 
-export function ActivityForm({ companyId, dealId, projects = [], numbers = [], people = [], initialPeople = [] }: {
+export function ActivityForm({ companyId, dealId, title, projects = [], numbers = [], people = [], initialPeople = [] }: {
   companyId: number | null;
   dealId: number | null;
+  // Kopfzeile des Notizfensters: es bleibt beim Seitenwechsel offen und soll zeigen, wozu es gehört
+  title?: string;
   // „Mit:“ – Kontakte der Firma; vorausgewählt z. B. die Person der Kontaktseite oder der Ansprechpartner des Vorgangs
   people?: PickPerson[];
   initialPeople?: number[];
@@ -215,7 +217,8 @@ export function ActivityForm({ companyId, dealId, projects = [], numbers = [], p
   const round = useSuccessRound(state, pending);
   const [target, setTarget] = useState<string>(projects[0] ? String(projects[0].id) : "");
   // „Notiz“/„Anruf“ bei leerem Feld: großes Fenster statt Pflichtfeld-Meldung
-  const [dialog, setDialog] = useState<{ kind: ActivityKind; notice?: string; personId?: number } | null>(null);
+  const openWindow = ({ kind, notice, personId }: { kind: ActivityKind; notice?: string; personId?: number }) =>
+    openActivity({ companyId, dealId, projects, title, initialKind: kind, notice, people, initialPeople: personId ? [personId] : initialPeople });
   const [menu, setMenu] = useState(false);
   const closeMenu = useCallback(() => setMenu(false), []);
   const callButton = useRef<HTMLButtonElement>(null);
@@ -225,10 +228,10 @@ export function ActivityForm({ companyId, dealId, projects = [], numbers = [], p
   const openIfEmpty = (kind: ActivityKind) => (e: React.MouseEvent) => {
     if (body.current?.value.trim()) return;
     e.preventDefault();
-    if (kind === "notiz") return setDialog({ kind });
+    if (kind === "notiz") return openWindow({ kind });
     // Anruf: Auswahl der Nummern (mit Namen, wie überall), keine Nummer nur das Fenster mit Hinweis
     if (numbers.length) setMenu(!menu);
-    else setDialog({ kind, notice: "Keine Nummer hinterlegt." });
+    else openWindow({ kind, notice: "Keine Nummer hinterlegt." });
   };
   const pill = (on: boolean) =>
     `inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink ${
@@ -252,28 +255,16 @@ export function ActivityForm({ companyId, dealId, projects = [], numbers = [], p
               onPick={(n) => {
                 dial(n.number);
                 setMenu(false);
-                setDialog({ kind: "anruf", personId: n.personId });
+                openWindow({ kind: "anruf", personId: n.personId });
               }}
               onNoteOnly={() => {
                 setMenu(false);
-                setDialog({ kind: "anruf" });
+                openWindow({ kind: "anruf" });
               }}
             />
           )}
         </div>
       </div>
-      {dialog && (
-        <ActivityDialog
-          companyId={companyId}
-          dealId={dealId}
-          projects={projects}
-          initialKind={dialog.kind}
-          notice={dialog.notice}
-          people={people}
-          initialPeople={dialog.personId ? [dialog.personId] : initialPeople}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {people.length > 0 && <PeoplePicker key={round} people={people} initial={initialPeople} small />}
       <div className="flex">
         <WhenField key={round} compact />

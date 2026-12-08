@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Mail, Phone } from "lucide-react";
 import type { CallTarget, MailAddress, PhoneNumber } from "@/lib/queries";
-import { ActivityDialog } from "./activity-dialog";
+import { openActivity } from "./activity-dialog";
 
 export const telHref = (number: string) => `tel:${number.replace(/[^\d+]/g, "")}`;
 
@@ -119,35 +119,28 @@ function Missing({ text, companyId }: { text: string; companyId: number | null }
 // Nach dem Wählen öffnet sich „Anruf festhalten“.
 export function CallAction({ target, className }: { target: CallTarget; className: string }) {
   const [menu, setMenu] = useState(false);
-  // geöffnetes Popup, mit der Person hinter der gewählten Nummer
-  const [dialog, setDialog] = useState<{ personId?: number } | null>(null);
   const button = useRef<HTMLElement>(null);
   const close = useCallback(() => setMenu(false), []);
   const { numbers } = target;
   const who = target.person ?? target.title;
 
-  const popup = dialog && (
-    <ActivityDialog
-      companyId={target.companyId}
-      dealId={null}
-      projects={target.projects}
-      title={target.title}
-      person={target.person}
-      people={target.people}
-      initialPeople={dialog.personId ? [dialog.personId] : []}
-      initialKind="anruf"
-      onClose={() => setDialog(null)}
-    />
-  );
+  const note = (personId?: number) =>
+    openActivity({
+      companyId: target.companyId,
+      dealId: null,
+      projects: target.projects,
+      title: target.title,
+      person: target.person,
+      people: target.people,
+      initialPeople: personId ? [personId] : [],
+      initialKind: "anruf",
+    });
 
   if (direct(numbers)) {
     return (
-      <>
-        <a href={telHref(numbers[0].number)} onClick={() => setDialog({ personId: numbers[0].personId })} aria-label={`${who} anrufen: ${numbers[0].number}`} title={numbers[0].number} className={className}>
+        <a href={telHref(numbers[0].number)} onClick={() => note(numbers[0].personId)} aria-label={`${who} anrufen: ${numbers[0].number}`} title={numbers[0].number} className={className}>
           <Phone size={16} aria-hidden="true" />
         </a>
-        {popup}
-      </>
     );
   }
   return (
@@ -172,7 +165,7 @@ export function CallAction({ target, className }: { target: CallTarget; classNam
               onPick={(c) => {
                 dial(c.value);
                 setMenu(false);
-                setDialog({ personId: numbers.find((n) => n.number === c.value)?.personId });
+                note(numbers.find((n) => n.number === c.value)?.personId);
               }}
             />
           ) : (
@@ -180,7 +173,6 @@ export function CallAction({ target, className }: { target: CallTarget; classNam
           )}
         </Floating>
       )}
-      {popup}
     </>
   );
 }

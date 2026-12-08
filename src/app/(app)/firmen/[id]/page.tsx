@@ -165,7 +165,7 @@ export default async function CompanyPage({ params }: PageProps<"/firmen/[id]">)
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="Zeitleiste" aside={<OlderMails companyId={company.id} />}>
           {/* Lieferanten: Notizen nur zur Firma; Mails ordnest du über die Zeitleiste einem Kundenprojekt zu */}
-          <ActivityForm companyId={company.id} dealId={null} projects={supplier ? [] : data.projects.filter((p) => p.active)} numbers={await phoneNumbers(company.id)} people={pickPeople(data.contacts.filter((c) => !c.endedAt))} />
+          <ActivityForm companyId={company.id} dealId={null} title={company.name} projects={supplier ? [] : data.projects.filter((p) => p.active)} numbers={await phoneNumbers(company.id)} people={pickPeople(data.contacts.filter((c) => !c.endedAt))} />
           <Timeline items={data.timeline} peopleFor={{ [company.id]: pickPeople(data.contacts.filter((c) => !c.endedAt)) }} peopleOf={await peopleOfActivities(data.timeline.map((a) => a.id))} emails={data.emails} senders={data.senders} searchable projects={data.projects} projectFilter today={todayIso()} mailContacts={{ companyId: company.id, companies: await companyOptions(), tagOptions: await serviceTagOptions(), known: await mailSenders(data.emails) }} />
         </Card>
 
