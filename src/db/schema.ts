@@ -444,6 +444,8 @@ export const lexwareVouchers = mysqlTable(
     openAmount: decimal("open_amount", { precision: 12, scale: 2 }),
     voucherDate: timestamp("voucher_date"),
     dueDate: timestamp("due_date"),
+    // Tag des Zahlungseingangs laut Lexware (nicht der Tag, an dem die Zahlung zugeordnet wurde)
+    paidDate: timestamp("paid_date"),
     // ID des Angebots, aus dem eine Rechnung entstanden ist
     quotationId: varchar("quotation_id", { length: 64 }),
     // Positionen als JSON: [{ name, description, quantity, unitName, net, total }]

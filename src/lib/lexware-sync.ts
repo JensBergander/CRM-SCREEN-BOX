@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, companies, dealPayerId, deals, lexwareVouchers, voucherFiles, type Deal, type LexwareVoucher, type Stage } from "@/db/schema";
 import { companyForLexwareContact } from "./lexware";
@@ -133,7 +133,7 @@ export async function syncVouchers(options: { quick?: boolean } = {}): Promise<n
       if (changed) await db.delete(voucherFiles).where(eq(voucherFiles.voucherId, v.id));
       const values = {
         lexwareUpdatedAt: v.updatedDate ?? null,
-        ...(changed && { detailsLoaded: false, lineItems: null }),
+        ...(changed && { detailsLoaded: false, lineItems: null, paidDate: null }),
         number: v.voucherNumber,
         type: v.voucherType,
         status: v.voucherStatus,
@@ -334,6 +334,48 @@ export async function pullAmounts(dealId?: number): Promise<string[]> {
   return log;
 }
 
+const PAID_DATES_PER_RUN = 10;
+
+// „Bezahlt am“ ist der Zahlungseingang laut Lexware, auch wenn die Zahlung dort erst später zugeordnet wurde.
+// Bei mehreren Teilzahlungen zählt die letzte. Altbestand wird nach und nach geholt.
+async function pullPaidDates(): Promise<string[]> {
+  const log: string[] = [];
+  const rows = await db
+    .select({ id: deals.id, title: deals.title, since: deals.stageChangedAt, voucherId: lexwareVouchers.id, number: lexwareVouchers.number, paidDate: lexwareVouchers.paidDate })
+    .from(deals)
+    .innerJoin(companies, eq(companies.id, dealPayerId))
+    .innerJoin(
+      lexwareVouchers,
+      and(eq(lexwareVouchers.number, deals.invoiceNumber), eq(lexwareVouchers.type, "invoice"), eq(lexwareVouchers.contactId, companies.lexwareId)),
+    )
+    .where(and(eq(deals.stage, "bezahlt"), inArray(lexwareVouchers.status, PAID)))
+    .orderBy(desc(deals.stageChangedAt));
+  let loaded = 0;
+  for (const r of rows) {
+    let paid = r.paidDate;
+    if (!paid) {
+      if (!process.env.LEXWARE_API_KEY || loaded >= PAID_DATES_PER_RUN) continue;
+      loaded++;
+      try {
+        await pause();
+        const payment = await lexGet<{ paidDate?: string; paymentItems?: { postingDate?: string }[] }>(`/payments/${r.voucherId}`);
+        const last = (payment.paymentItems ?? []).map((i) => i.postingDate).filter((d): d is string => !!d).sort().at(-1);
+        const date = payment.paidDate ?? last;
+        if (!date) continue;
+        paid = new Date(date);
+        await db.update(lexwareVouchers).set({ paidDate: paid }).where(eq(lexwareVouchers.id, r.voucherId));
+      } catch (e) {
+        console.error(`Zahldatum von ${r.number} konnte nicht geladen werden:`, e);
+        continue;
+      }
+    }
+    if (paid.getTime() === r.since.getTime()) continue;
+    await db.update(deals).set({ stageChangedAt: paid }).where(eq(deals.id, r.id));
+    log.push(`${r.title}: bezahlt am ${paid.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })}`);
+  }
+  return log;
+}
+
 // Lexware-Belege mit Vorgängen abgleichen; ändert nur eindeutige Fälle
 export async function reconcileDeals(): Promise<string[]> {
   const log: string[] = [];
@@ -345,6 +387,7 @@ export async function reconcileDeals(): Promise<string[]> {
   if (!active.length) {
     log.push(...(await pullAmounts()));
     log.push(...(await handleFreshVouchers()));
+    log.push(...(await pullPaidDates()));
     log.push(...(await refreshLexwareRejectTasks()));
     return log;
   }
@@ -413,6 +456,7 @@ export async function reconcileDeals(): Promise<string[]> {
   // 5. Beträge nachziehen, auch bei bezahlten Vorgängen
   log.push(...(await pullAmounts()));
   log.push(...(await handleFreshVouchers()));
+  log.push(...(await pullPaidDates()));
   log.push(...(await refreshLexwareRejectTasks()));
 
   // Positionen und PDF der Belege laufender Vorgänge sichern (holt Fehlendes nach, höchstens 10 pro Lauf).

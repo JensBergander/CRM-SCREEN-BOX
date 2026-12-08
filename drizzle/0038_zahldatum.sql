@@ -1,0 +1,1 @@
+ALTER TABLE `lexware_vouchers` ADD `paid_date` timestamp;

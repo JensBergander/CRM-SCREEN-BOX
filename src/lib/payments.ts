@@ -103,20 +103,20 @@ function openNet(r: { open: string | null; total: string | null; invoiceNet: str
 
 export type PaymentMoral = { avgDays: number; count: number };
 
-// Zahlungsmoral: Tage von der Rechnung (Lexware) bis „Bezahlt“. Vorgänge, die gleich als bezahlt angelegt wurden
-// (Import aus Lexware), haben kein echtes Zahlungsdatum und zählen nicht.
+// Zahlungsmoral: Tage von der Rechnung bis zum Zahlungseingang laut Lexware. Solange der nicht geladen ist, zählt der Wechsel auf
+// „Bezahlt“, aber nicht bei Vorgängen, die gleich als bezahlt angelegt wurden (Import aus Lexware).
 export async function paymentMorals(companyIds: number[]): Promise<Map<number, PaymentMoral>> {
   const ids = [...new Set(companyIds)];
   if (!ids.length) return new Map();
   const rows = await db
-    .select({ companyId: dealPayerId, paidAt: deals.stageChangedAt, createdAt: deals.createdAt, invoiceDate: lexwareVouchers.voucherDate })
+    .select({ companyId: dealPayerId, paidAt: deals.stageChangedAt, createdAt: deals.createdAt, invoiceDate: lexwareVouchers.voucherDate, received: lexwareVouchers.paidDate })
     .from(deals)
     .innerJoin(lexwareVouchers, and(eq(lexwareVouchers.number, deals.invoiceNumber), eq(lexwareVouchers.type, "invoice")))
     .where(and(eq(deals.stage, "bezahlt"), inArray(dealPayerId, ids)));
   const byCompany = new Map<number, number[]>();
   for (const r of rows) {
-    if (!r.invoiceDate || r.paidAt.getTime() - r.createdAt.getTime() < DAY) continue;
-    const days = diffDays(iso(r.invoiceDate)!, iso(r.paidAt)!);
+    if (!r.invoiceDate || (!r.received && r.paidAt.getTime() - r.createdAt.getTime() < DAY)) continue;
+    const days = diffDays(iso(r.invoiceDate)!, iso(r.received ?? r.paidAt)!);
     if (days < 0 || days > 365) continue;
     byCompany.set(r.companyId, [...(byCompany.get(r.companyId) ?? []), days]);
   }
