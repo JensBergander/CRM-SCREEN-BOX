@@ -56,14 +56,15 @@ type AutocompleteResponse = {
 };
 
 // null = Google nicht verfügbar (kein Schlüssel, Grenze erreicht oder Fehler)
-export async function autocomplete(input: string, sessionToken: string): Promise<PlaceSuggestion[] | null> {
+// onlyAddresses: nur Anschriften, keine Firmen und Orte (Formular für Freelancer)
+export async function autocomplete(input: string, sessionToken: string, onlyAddresses = false): Promise<PlaceSuggestion[] | null> {
   if (!placesEnabled() || input.trim().length < 3) return null;
   if (!(await take(`places:${todayIso()}`, DAILY_LIMIT))) return null;
   try {
     const data = await call<AutocompleteResponse>("/places:autocomplete", {
       method: "POST",
       fieldMask: "suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat",
-      body: { input: input.trim(), sessionToken, languageCode: "de", regionCode: "de", locationBias: BIAS },
+      body: { input: input.trim(), sessionToken, languageCode: "de", regionCode: "de", locationBias: BIAS, ...(onlyAddresses && { includedPrimaryTypes: ["street_address", "premise", "subpremise", "route"] }) },
     });
     return (data.suggestions ?? [])
       .map((s) => s.placePrediction)
@@ -118,3 +119,7 @@ export async function resolveAddress(text: string, name: string): Promise<Place 
   const [first] = (await autocomplete(text, token)) ?? [];
   return first ? placeDetails(first.placeId, token, name) : null;
 }
+
+// Formular auf screen-box.de: eigene Tagesgrenze, damit von außen nicht das Kontingent des CRM verbraucht wird
+const FORM_DAILY_LIMIT = 100;
+export const takeForForm = () => take(`places-netzwerk:${todayIso()}`, FORM_DAILY_LIMIT);
