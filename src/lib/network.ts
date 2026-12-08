@@ -121,7 +121,7 @@ export async function requestDraft(companyId: number, request: NetworkRequest) {
       ? ["Sind deine Preise noch aktuell?", `du bist in meinem Freelancer-Netzwerk, und ich möchte deine Angaben auf den neuesten Stand bringen. Dein Profil ist schon ausgefüllt, schau bitte kurz drüber und ändere, was nicht mehr passt:\n${url}`]
       : [
           "Dein Profil für mein Freelancer-Netzwerk",
-          `danke für deine Nachricht. Ich baue mir gerade ein Netzwerk aus Freelancern auf, auf das ich bei passenden Projekten zurückgreife, und würde dich gern aufnehmen.\n\nTrag dafür bitte hier ein, was du machst und zu welchen Konditionen:\n${url}\n\nDas dauert etwa 10 Minuten.`,
+          `ich erweitere gern mein Netzwerk aus guten Freelancern, auf die ich bei passenden Projekten zurückgreifen kann. Ich würde mich freuen, wenn du dabei bist.\n\nTrag hier bitte ein, was du machst, welche Skills du hast und zu welchen Konditionen du Projekte mit mir umsetzen kannst:\n${url}\n\nDas dauert etwa 10 Minuten.`,
         ];
   return { id: request.id, url, to: profile?.data.email ?? contact?.email ?? company?.email ?? "", subject, body: `${hello}\n\n${middle}\n\n${end}`, expires: dateDe(request.expiresOn), reminder: !!request.sentAt };
 }
