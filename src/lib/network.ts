@@ -429,8 +429,8 @@ export async function sendCheckMails(): Promise<string> {
     try {
       await sendNetworkMail(
         profile.data.email,
-        "Möchtest du in meinem Freelancer-Netzwerk bleiben?",
-        `Hallo ${profile.data.vorname ?? ""},\n\ndu hast mir vor einer Weile deine Angaben für mein Freelancer-Netzwerk geschickt. Ich möchte sie nur behalten, wenn das für dich noch passt.\n\nÜber diesen Link kannst du dabei bleiben, dein Profil archivieren oder die Löschung beantragen:\n${statusUrl(m.statusToken)}\n\nWenn du nichts machst, bleibt alles, wie es ist.\n\nViele Grüße\nJens`.replace("Hallo ,", "Hallo,"),
+        "Bleiben wir vernetzt?",
+        `Hallo ${profile.data.vorname ?? ""},\n\nbleiben wir vernetzt? Du hast mir vor einer Weile deine Angaben für mein Freelancer-Netzwerk geschickt, und es kommen immer mal wieder spannende Foto- und Videoprojekte rein.\n\nÜber diesen Link sagst du mir kurz, ob du dabei bleibst, gerade Pause machst oder ich dein Profil löschen soll:\n${statusUrl(m.statusToken)}\n\nWenn du nichts machst, bleibt alles, wie es ist. Lass aber gern mal wieder was von dir hören.\n\nViele Grüße\nJens`.replace("Hallo ,", "Hallo,"),
       );
       sent++;
     } catch (e) {
