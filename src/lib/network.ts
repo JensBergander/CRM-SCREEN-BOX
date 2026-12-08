@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { activities, companies, contacts, dealSuppliers, deals, networkMembers, networkProfiles, networkRequests, people } from "@/db/schema";
 import { addDaysIso, dateDe, todayIso } from "./format";
 import { graphPost, mailboxes } from "./graph";
-import { CONSENT_TEXT, ratesOf, taxMissing, type ProfileData, type Rate } from "./network-fields";
+import { CONSENT_TEXT, ratesOf, splitTags, taxMissing, type ProfileData, type Rate } from "./network-fields";
 import { compatibleNames, createContact, currentAt, selectContacts } from "./people";
 import distances from "./plz-entfernung.json";
 import { serviceTagOptions } from "./service-tags";
@@ -146,8 +146,22 @@ const plain = (v: string | null | undefined) =>
   (v ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/stra(ß|ss)e|str\./g, "str").replace(/[^\p{L}\p{N}@]/gu, "");
 const phone = (v: string | null | undefined) => (v ?? "").replace(/[^\d+]/g, "").replace(/^\+49|^0049/, "0").replace(/^\+43|^0043/, "0");
 
+// Leistungen aus Formular oder Handeingabe werden Kategorien beim Lieferanten. Weg fällt eine nur, wenn der Freelancer sie
+// früher selbst gewählt und jetzt abgewählt hat; von dir vergebene bleiben.
+async function updateTags(companyId: number, add: string[], drop: string[] = []) {
+  const [c] = await db.select({ tags: companies.tags }).from(companies).where(eq(companies.id, companyId));
+  if (!c) return;
+  const options = await serviceTagOptions();
+  const old = splitTags(c.tags);
+  const next = new Set([...old.filter((t) => !drop.includes(t)), ...add.filter((k) => options.includes(k))]);
+  const list = [...options.filter((o) => next.has(o)), ...[...next].filter((t) => !options.includes(t))];
+  while (list.join(", ").length > 255) list.pop(); // Feldlänge in der Datenbank
+  const tags = list.join(", ");
+  if (tags !== old.join(", ")) await db.update(companies).set({ tags: tags || null }).where(eq(companies.id, companyId));
+}
+
 // Leere Stammdaten ergänzen; was abweicht, kommt auf die Liste „Bisher / Neu“. Lexware führt: dort wird nur angezeigt.
-async function applyMasterData(companyId: number, d: ProfileData): Promise<Change[]> {
+async function applyMasterData(companyId: number, d: ProfileData, before: string[]): Promise<Change[]> {
   const [c] = await db.select().from(companies).where(eq(companies.id, companyId));
   if (!c) return [];
   const changes: Change[] = [];
@@ -163,12 +177,10 @@ async function applyMasterData(companyId: number, d: ProfileData): Promise<Chang
   if (d.website && !c.website) set.website = d.website.slice(0, 255);
   else if (d.website && plain(d.website) !== plain(c.website)) changes.push({ field: "website", label: "Website", old: c.website!, next: d.website });
 
-  // Kategorien ergänzen, keine wegnehmen
-  const options = await serviceTagOptions();
-  const old = (c.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-  const tags = [...new Set([...old, ...d.leistungen.map((s) => s.key).filter((k) => options.includes(k))])].join(", ");
-  if (tags !== old.join(", ") && tags.length <= 255) set.tags = tags;
   if (Object.keys(set).length) await db.update(companies).set(set).where(eq(companies.id, companyId));
+
+  const chosen = d.leistungen.map((s) => s.key);
+  await updateTags(companyId, chosen, before.filter((k) => !chosen.includes(k)));
 
   // Ansprechpartner: gleiche Mail oder der einzige mit passendem Namen, sonst neue Person
   const named = { firstName: d.vorname ?? null, lastName: d.nachname ?? null };
@@ -229,7 +241,11 @@ export async function openForm(token: string) {
     const [[c], [p]] = await Promise.all([db.select().from(companies).where(eq(companies.id, companyId)), selectContacts().where(currentAt(companyId)).orderBy(contacts.id).limit(1)]);
     const own = [p?.firstName, p?.lastName].filter(Boolean).join(" ");
     const known = { vorname: p?.firstName, nachname: p?.lastName, firma: c && c.name !== own ? c.name : null, email: p?.email ?? c?.email, mobil: p?.mobile, website: c?.website, rechnungName: own || c?.name, strasse: c?.street, plz: c?.zip, ort: c?.city };
-    prefill = { ...Object.fromEntries(Object.entries(known).filter(([, v]) => v)), ...prefill };
+    // Kategorien, die der Lieferant schon hat, sind im Formular vorausgewählt
+    const options = await serviceTagOptions();
+    const listed = profile?.data.leistungen ?? [];
+    const leistungen = [...listed, ...splitTags(c?.tags ?? null).filter((t) => options.includes(t) && !listed.some((s) => s.key === t)).map((key) => ({ key, preise: {}, eigene: [] }))];
+    prefill = { ...Object.fromEntries(Object.entries(known).filter(([, v]) => v)), ...prefill, leistungen };
   }
   return { status: "ok" as const, expires: request.expiresOn, submitted: !!request.submittedAt, self: companyId === null, consent: CONSENT_TEXT, prefill };
 }
@@ -239,13 +255,14 @@ export async function submitForm(token: string, data: ProfileData): Promise<{ st
   if (!request) return { status: "ungueltig" };
   if (!usable(request)) return { status: "abgelaufen" };
   const now = new Date();
+  const before = request.companyId === null ? null : (await profileHistory(request.companyId)).find((p) => p.requestId);
   const values = { data: JSON.stringify(data), consentAt: now, consentText: CONSENT_TEXT, updatedAt: now };
   await db.insert(networkProfiles).values({ companyId: request.companyId, requestId: request.id, ...values }).onDuplicateKeyUpdate({ set: values });
   await db.update(networkRequests).set({ submittedAt: now }).where(eq(networkRequests.id, request.id));
   const companyId = request.companyId;
   if (companyId === null) return { status: "ok", statusUrl: null };
 
-  const changes = await applyMasterData(companyId, data);
+  const changes = await applyMasterData(companyId, data, before?.data.leistungen.map((s) => s.key) ?? []);
   const member = await saveMember(companyId, {
     unseen: true,
     changes: changes.length ? JSON.stringify(changes) : null,
@@ -296,7 +313,17 @@ export async function saveManualRates(companyId: number, input: Pick<ProfileData
   };
   // eine Einwilligung gilt weiter, die Angaben stammen aber von dir
   await db.insert(networkProfiles).values({ companyId, data: JSON.stringify(merged), consentAt: current?.consentAt ?? null, consentText: current?.consentText ?? null });
+  await updateTags(companyId, input.leistungen.map((s) => s.key));
   await saveMember(companyId, { refreshOn: addMonths(todayIso(), 12) });
+}
+
+// Falsch eingetragene Leistung samt Preisen und Kategorie herausnehmen; die frühere Fassung bleibt im Verlauf
+export async function removeService(companyId: number, key: string) {
+  const current = await latestProfile(companyId);
+  if (!current?.data.leistungen.some((s) => s.key === key)) return;
+  const data = { ...current.data, leistungen: current.data.leistungen.filter((s) => s.key !== key) };
+  await db.insert(networkProfiles).values({ companyId, data: JSON.stringify(data), consentAt: current.consentAt, consentText: current.consentText });
+  await updateTags(companyId, [], [key]);
 }
 
 export async function markSeen(companyId: number) {

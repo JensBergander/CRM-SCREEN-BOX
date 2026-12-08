@@ -59,7 +59,8 @@ export function ServiceTagsForm({ tags }: { tags: string[] }) {
     <form action={action} className="flex flex-col gap-3 px-5 pb-5">
       <p className="text-sm text-muted">
         Eine Kategorie pro Zeile, in der gewünschten Reihenfolge, z. B. Technikverleih, Sprecher, Übersetzer. Diese Auswahl
-        erscheint als Pills bei Lieferanten und als Filter auf der Lieferanten-Seite. Entfernst du eine Kategorie, bleibt sie bei
+        erscheint als Pills bei Lieferanten, als Filter auf der Lieferanten-Seite und als Leistungen im Netzwerk-Formular.
+        „Sonstiges“ ist immer dabei. Entfernst du eine Kategorie, bleibt sie bei
         bereits zugeordneten Lieferanten stehen, bis du sie bearbeitest.
       </p>
       <label className="sr-only" htmlFor="tags">Kategorien</label>

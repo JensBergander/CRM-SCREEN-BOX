@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { dateDe, todayIso } from "@/lib/format";
 import { distanceKm, networkCard, requestState } from "@/lib/network";
-import { COUNTRIES, EMPLOYMENT, LEVELS, price, RADIUS, ratesOf, serviceByKey, serviceName, taxMissing, type ProfileData } from "@/lib/network-fields";
-import { ChangeList, ManualRates, ProfileTools, RequestTools, SeenButton, StarPicker } from "./network-profile";
+import { COUNTRIES, EMPLOYMENT, LEVELS, price, RADIUS, ratesOf, serviceByKey, serviceName, splitTags, taxMissing, type ProfileData } from "@/lib/network-fields";
+import { serviceTagOptions } from "@/lib/service-tags";
+import { ChangeList, ManualRates, ProfileTools, RemoveService, RequestTools, SeenButton, StarPicker } from "./network-profile";
 import { RequestButton } from "./network-request";
 import { Badge, Card, Money } from "./ui";
 
@@ -28,15 +29,18 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-function Services({ data }: { data: ProfileData }) {
+function Services({ data, companyId }: { data: ProfileData; companyId: number }) {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {data.leistungen.map((s) => (
         <section key={s.key} className="rounded-xl bg-bg px-4 py-3">
-          <h3 className="text-sm font-semibold">{serviceName(s)}</h3>
+          <div className="flex flex-wrap items-start justify-between gap-x-2">
+            <h3 className="text-sm font-semibold">{serviceName(s)}</h3>
+            <RemoveService companyId={companyId} service={s.key} name={serviceName(s)} />
+          </div>
           <p className="text-xs text-muted">{[s.niveau && LEVELS[s.niveau], s.jahre !== undefined && `${s.jahre} ${s.jahre === 1 ? "Jahr" : "Jahre"} Erfahrung`, s.software].filter(Boolean).join(" · ")}</p>
           <ul className="mt-2 flex flex-col gap-1 text-[13px]">
-            {(serviceByKey(s.key)?.prices ?? []).filter((p) => s.preise[p.key] !== undefined).map((p) => (
+            {serviceByKey(s.key).prices.filter((p) => s.preise[p.key] !== undefined).map((p) => (
               <li key={p.key} className="flex justify-between gap-3"><span>{p.label}</span><span className="whitespace-nowrap font-semibold tabular-nums"><Money>{price(s.preise[p.key])}</Money></span></li>
             ))}
             {s.eigene.map((e, i) => (
@@ -50,7 +54,7 @@ function Services({ data }: { data: ProfileData }) {
 }
 
 // Profil und Preise auf der Lieferantenseite
-export async function NetworkCard({ company }: { company: { id: number; name: string; rating: number | null } }) {
+export async function NetworkCard({ company }: { company: { id: number; name: string; rating: number | null; tags: string | null } }) {
   const { history, request, member, changes, deletable } = await networkCard(company.id);
   const current = history[0] ?? null;
   const d = current?.data ?? null;
@@ -87,7 +91,7 @@ export async function NetworkCard({ company }: { company: { id: number; name: st
               {current.consentAt && ` · Einwilligung vom ${iso(current.consentAt)}`}
             </p>
             {d.ueber && <p className="whitespace-pre-line text-sm">{d.ueber}</p>}
-            <Services data={d} />
+            <Services data={d} companyId={company.id} />
             <Facts
               items={[
                 ["Tagessatz umfasst", d.tagStunden && `${String(d.tagStunden).replace(".", ",")} Stunden`],
@@ -166,7 +170,7 @@ export async function NetworkCard({ company }: { company: { id: number; name: st
             label={request?.sentAt && (state === "offen" || state === "abgelaufen") ? "Erinnern" : d?.vorname ? "Preise neu abfragen" : "Profil anfragen"}
           />
           {state === "offen" && <RequestTools requestId={request!.id} />}
-          <ManualRates key={current?.id ?? 0} companyId={company.id} data={d} />
+          <ManualRates key={current?.id ?? 0} companyId={company.id} data={d} options={await serviceTagOptions()} tags={splitTags(company.tags)} />
           {member && d && <ProfileTools companyId={company.id} name={company.name} archived={!!member.archivedAt} deletable={deletable} requested={!!member.deletionRequestedAt} />}
         </div>
       </div>

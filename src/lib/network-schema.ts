@@ -29,7 +29,7 @@ const service = z
   .object({
     key: z.string(),
     bezeichnung: opt(80),
-    niveau: z.enum(keys(LEVELS), { error: "Bitte bei jeder Leistung angeben, wie gut du sie beherrschst." }),
+    niveau: z.enum(keys(LEVELS)).optional(),
     jahre: z.number().int().min(0).max(60, "Bitte die Berufsjahre prüfen.").optional(),
     software: opt(200),
     preise: z.record(z.string(), amount),
@@ -37,7 +37,7 @@ const service = z
   })
   .superRefine((s, ctx) => {
     const def = serviceByKey(s.key);
-    if (!def) return ctx.addIssue({ code: "custom", message: "Unbekannte Leistung." });
+    if (!def.ware && !s.niveau) ctx.addIssue({ code: "custom", message: `${def.label}: Bitte angeben, wie gut du das beherrschst.` });
     if (s.key === "Sonstiges" && !s.bezeichnung) ctx.addIssue({ code: "custom", message: "Bitte bei „Sonstiges“ eintragen, was du anbietest." });
     if (Object.keys(s.preise).some((k) => !def.prices.some((p) => p.key === k))) ctx.addIssue({ code: "custom", message: "Unbekanntes Preisfeld." });
     if (!Object.keys(s.preise).length && !s.eigene.length) ctx.addIssue({ code: "custom", message: `${def.label}: Bitte mindestens einen Preis eintragen.` });
@@ -46,7 +46,7 @@ const service = z
 export const services = z
   .array(service)
   .min(1, "Bitte mindestens eine Leistung auswählen.")
-  .max(11)
+  .max(61)
   .refine((l) => new Set(l.map((s) => s.key)).size === l.length, "Eine Leistung ist doppelt.");
 
 const taxId = opt(30).transform((v) => v?.replace(/[\s.-]/g, "").toUpperCase());
@@ -92,7 +92,7 @@ export const profileSchema = z
     steuerSpaeter: z.boolean().optional(),
   })
   .superRefine((d, ctx) => {
-    const days = d.leistungen.some((s) => serviceByKey(s.key)?.prices.some((p) => p.unit === "tag" && s.preise[p.key] !== undefined));
+    const days = d.leistungen.some((s) => serviceByKey(s.key).prices.some((p) => p.unit === "tag" && s.preise[p.key] !== undefined));
     if (days && !d.tagStunden) ctx.addIssue({ code: "custom", message: "Bitte angeben, wie viele Stunden dein Tagessatz umfasst." });
     if (!d.steuernummer && !d.ustId && !d.steuerSpaeter) ctx.addIssue({ code: "custom", message: "Bitte Steuernummer oder USt-IdNr. eintragen, oder „Reiche ich vor dem ersten Auftrag nach“ ankreuzen." });
     if (d.ustId && !(VAT[d.ustId.slice(0, 2)] ?? /^[A-Z]{2}[A-Z0-9]{2,12}$/).test(d.ustId)) {

@@ -4,8 +4,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { blockRequest, deleteProfile, deleteSupplier, ensureRequest, extendRequest, formUrl, markSeen, markSent, requestDraft, resolveChange, saveManualRates, sendNetworkMail, setArchived, snoozeRefresh, type Change } from "@/lib/network";
-import { serviceByKey, type ServiceData } from "@/lib/network-fields";
+import { blockRequest, deleteProfile, deleteSupplier, ensureRequest, extendRequest, formUrl, markSeen, markSent, removeService, requestDraft, resolveChange, saveManualRates, sendNetworkMail, setArchived, snoozeRefresh, type Change } from "@/lib/network";
+import type { ServiceData } from "@/lib/network-fields";
 
 // Freelancer-Netzwerk: Anfragen, Profile und Preise
 export type Draft = Awaited<ReturnType<typeof requestDraft>>;
@@ -92,7 +92,7 @@ export async function deleteProfileAction(companyId: number, withSupplier: boole
 // Preise aus einer Mail: eine Leistung mit ihren festen Feldern und eigenen Zeilen
 const amount = z.number().positive().max(100_000);
 const manual = z.object({
-  key: z.string().refine((k) => !!serviceByKey(k)),
+  key: z.string().trim().min(1).max(120),
   preise: z.record(z.string(), amount),
   eigene: z.array(z.object({ text: z.string().trim().min(1).max(120), preis: amount, einheit: z.string().trim().max(40).optional() })).max(15),
   tagStunden: z.number().min(1).max(16).optional(),
@@ -107,4 +107,10 @@ export async function saveManualRatesAction(companyId: number, input: ServiceDat
   await saveManualRates(id.parse(companyId), { leistungen: [service], tagStunden, preisNotiz: preisNotiz || undefined });
   refresh();
   return {};
+}
+
+export async function removeServiceAction(companyId: number, key: string) {
+  await getCurrentUser();
+  await removeService(id.parse(companyId), z.string().min(1).max(120).parse(key));
+  refresh();
 }

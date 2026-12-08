@@ -27,6 +27,8 @@ const DEFAULTS: TagOptions = [
   "Grafik",
   "Übersetzer",
 ];
+// Steht immer am Ende: auch wer im Netzwerk-Formular „Sonstiges“ wählt, muss im Filter auftauchen
+const OTHER = "Sonstiges";
 const KEY = "supplier_tags";
 // gespeicherte Gewerke der früheren Dienstleister; werden beim ersten Speichern übernommen und gelöscht
 const LEGACY_KEY = "service_tags";
@@ -39,8 +41,7 @@ export async function serviceTagOptions(): Promise<TagOptions> {
   };
   const own = saved(KEY);
   const legacy = saved(LEGACY_KEY);
-  if (!own && !legacy) return DEFAULTS;
-  return [...new Set([...(own ?? DEFAULTS), ...(legacy ?? [])])];
+  return [...new Set([...(own ?? DEFAULTS), ...(legacy ?? [])].filter((t) => t !== OTHER)), OTHER];
 }
 
 export async function saveServiceTagOptions(list: string[]) {

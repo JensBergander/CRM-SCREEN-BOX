@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import { Plus, Star, Trash2 } from "lucide-react";
 import { setRatingAction } from "@/app/(app)/actions";
-import { blockRequestAction, deleteProfileAction, extendRequestAction, markSeenAction, resolveChangeAction, saveManualRatesAction, setArchivedAction } from "@/app/(app)/netzwerk-actions";
+import { blockRequestAction, deleteProfileAction, extendRequestAction, markSeenAction, removeServiceAction, resolveChangeAction, saveManualRatesAction, setArchivedAction } from "@/app/(app)/netzwerk-actions";
 import type { Change } from "@/lib/network";
-import { SERVICES, serviceByKey, type ProfileData } from "@/lib/network-fields";
+import { serviceByKey, type ProfileData } from "@/lib/network-fields";
 import { btnPrimary, btnQuiet, Field, FormError, Input, Select } from "./ui";
 
 // „1.250,50“ → 1250.5; leer → undefined; unlesbar → NaN
@@ -13,15 +13,16 @@ const num = (v: string) => (v.trim() ? Number(v.replace(/[€\s]/g, "").replace(
 const show = (v: number | undefined) => (v === undefined ? "" : String(v).replace(".", ","));
 
 // Preise selbst eintragen, z. B. aus einer Mail
-export function ManualRates({ companyId, data }: { companyId: number; data: ProfileData | null }) {
+export function ManualRates({ companyId, data, options, tags }: { companyId: number; data: ProfileData | null; options: string[]; tags: string[] }) {
   const [open, setOpen] = useState(false);
-  const [key, setKey] = useState(data?.leistungen[0]?.key ?? SERVICES[0].key);
+  const [key, setKey] = useState(data?.leistungen[0]?.key ?? tags[0] ?? "");
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const [extra, setExtra] = useState(0);
   if (!open) return <button type="button" onClick={() => setOpen(true)} className={btnQuiet}>Preise selbst eintragen</button>;
 
-  const service = serviceByKey(key)!;
+  const keys = [...new Set([...options, ...tags, ...(data?.leistungen.map((s) => s.key) ?? [])])];
+  const service = serviceByKey(key);
   const known = data?.leistungen.find((s) => s.key === key);
   const rows = (known?.eigene.length ?? 0) + extra;
   const save = (form: FormData) =>
@@ -38,7 +39,8 @@ export function ManualRates({ companyId, data }: { companyId: number; data: Prof
     <form key={key} action={save} className="flex w-full flex-col gap-4 rounded-2xl bg-bg p-4">
       <Field label="Leistung">
         <Select value={key} onChange={(e) => { setKey(e.target.value); setExtra(0); }}>
-          {SERVICES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          {!key && <option value="">Bitte wählen</option>}
+          {keys.map((k) => <option key={k} value={k}>{k}</option>)}
         </Select>
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -58,10 +60,24 @@ export function ManualRates({ companyId, data }: { companyId: number; data: Prof
       <div><button type="button" onClick={() => setExtra(extra + 1)} className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold"><Plus size={15} aria-hidden="true" /> Eigene Zeile</button></div>
       <FormError message={error} />
       <div className="flex gap-2">
-        <button type="submit" disabled={pending} className={btnPrimary}>{pending ? "Speichert …" : "Speichern"}</button>
+        <button type="submit" disabled={pending || !key} className={btnPrimary}>{pending ? "Speichert …" : "Speichern"}</button>
         <button type="button" onClick={() => setOpen(false)} className={btnQuiet}>Abbrechen</button>
       </div>
     </form>
+  );
+}
+
+// Eine Leistung aus dem Profil nehmen, mit Rückfrage an Ort und Stelle
+export function RemoveService({ companyId, service, name }: { companyId: number; service: string; name: string }) {
+  const [ask, setAsk] = useState(false);
+  const [pending, start] = useTransition();
+  if (!ask) return <button type="button" onClick={() => setAsk(true)} aria-label={`${name} entfernen`} title="Entfernen" className="-mr-2 -mt-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:text-danger-ink pointer-coarse:h-11 pointer-coarse:w-11"><Trash2 size={15} aria-hidden="true" /></button>;
+  return (
+    <div role="alert" className="flex w-full flex-wrap items-center gap-2 text-[13px]">
+      <span className="flex-[1_1_180px]">{name} mit Preisen und Kategorie entfernen?</span>
+      <button type="button" disabled={pending} onClick={() => start(() => removeServiceAction(companyId, service))} className={btnPrimary}>{pending ? "Entfernt …" : "Entfernen"}</button>
+      <button type="button" disabled={pending} onClick={() => setAsk(false)} className={btnQuiet}>Abbrechen</button>
+    </div>
   );
 }
 

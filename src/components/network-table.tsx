@@ -1,11 +1,18 @@
 import Link from "next/link";
 import { dateDe } from "@/lib/format";
 import { distanceKm, type NetworkEntry, type NetworkOverview } from "@/lib/network";
-import { isOwnService, LEVELS, price, serviceByKey, serviceName, taxMissing, type PriceField, type ProfileData } from "@/lib/network-fields";
+import { isOwnService, LEVELS, price, serviceByKey, serviceName, splitTags, taxMissing, type PriceField, type ProfileData } from "@/lib/network-fields";
 import { Stars } from "./rating";
 import { Badge, Card, Empty, Money } from "./ui";
 
 type Company = { id: number; name: string; city: string | null; rating: number | null; tags: string | null };
+
+// Dieselben Kategorien wie oben im Filter; bei „Sonstiges“ steht, was gemeint ist
+const servicesOf = (tags: string | null, data?: ProfileData) => {
+  const own = data?.leistungen ?? [];
+  const list = splitTags(tags);
+  return (list.length ? list : own.map((s) => s.key)).map((t) => { const s = own.find((x) => x.key === t); return s ? serviceName(s) : t; }).join(", ");
+};
 
 const NO_ENTRY: NetworkEntry = { archived: false };
 
@@ -93,7 +100,7 @@ export function NetworkTable({ rows, overview, tag, params }: { rows: Company[];
                   {service ? (
                     service.prices.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-3 tabular-nums"><PriceCell data={r.data} service={service.key} field={p} /></td>)
                   ) : (
-                    <td className="px-3 py-3">{r.data?.leistungen.map(serviceName).join(", ") || r.tags || <span className="text-muted">–</span>}</td>
+                    <td className="px-3 py-3">{servicesOf(r.tags, r.data) || <span className="text-muted">–</span>}</td>
                   )}
                   <td className="whitespace-nowrap px-3 py-3">{r.km !== null ? `${r.km} km` : <span className="text-muted">–</span>}<span className="block text-xs text-muted">{r.data?.ort ?? r.city}</span></td>
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-muted">

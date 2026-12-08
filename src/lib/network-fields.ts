@@ -1,60 +1,62 @@
-// Freelancer-Netzwerk: welche Leistungen und Preise abgefragt werden. Das Formular auf screen-box.de bekommt diese
-// Liste vom CRM (GET /api/netzwerk/<token>) und zeigt genau diese Felder; Änderungen hier wirken dort sofort.
+// Freelancer-Netzwerk: welche Leistungen und Preise abgefragt werden. Welche Leistungen es gibt, steht nur an einer Stelle:
+// Einstellungen → Kategorien für Lieferanten. Formular, Filter und Eingabe von Hand benutzen dieselben Namen; hier stehen
+// nur die passenden Felder dazu. Das Formular auf screen-box.de holt sich beides über GET /api/netzwerk/<token>.
 
 // „tag“-Preise werden im Vergleich zusätzlich auf die Stunde umgerechnet
 export type PriceUnit = "tag" | "halbtag" | "stunde" | "stueck";
 export type PriceField = { key: string; label: string; short: string; unit: PriceUnit; hint?: string };
-// software: freies Textfeld neben der Berufserfahrung, je Leistung anders beschriftet (gespeichert immer unter „software“)
-export type ServiceField = { key: string; label: string; software?: { label: string; placeholder: string }; prices: PriceField[] };
+// software: freies Textfeld, je Leistung anders beschriftet (gespeichert immer unter „software“)
+// ware: Verleih, Räume, Material; ohne Frage nach Können und Berufsjahren, im Formular in einer eigenen Gruppe
+type Fields = { software?: { label: string; placeholder: string }; ware?: true; prices: PriceField[] };
+export type ServiceField = { key: string; label: string } & Fields;
 
 const day = (key: string, label: string, short: string): PriceField => ({ key, label, short, unit: "tag" });
+const piece = (key: string, label: string, short: string, hint?: string): PriceField => ({ key, label, short, unit: "stueck", hint });
 const half: PriceField = { key: "halbtag", label: "Halber Tag", short: "½ Tag", unit: "halbtag" };
 const hour: PriceField = { key: "stunde", label: "Stundensatz", short: "Stunde", unit: "stunde" };
 const gear = [day("tag_mit", "Tagessatz mit eigenem Equipment", "Tag mit Equipment"), day("tag_ohne", "Tagessatz ohne Equipment", "Tag ohne Equipment")];
+const rent = [piece("miete_tag", "Miete pro Tag", "Miete / Tag", "Für ein typisches Set; einzelne Geräte gern als eigene Zeile"), piece("miete_woche", "Miete pro Woche", "Miete / Woche")];
+const offer = (placeholder: string) => ({ label: "Was bietest du an?", placeholder });
 
 const cameras = { label: "Mit welchen Kameras hast du Erfahrung?", placeholder: "z. B. Canon, Blackmagic, Sony" };
 
-// key = Kategorie der Lieferanten (Einstellungen → Kategorien); „Sonstiges“ hat keine
-export const SERVICES: ServiceField[] = [
-  { key: "Videograf", label: "Kamera / Video", software: cameras, prices: [...gear, half, { key: "ueberstunde", label: "Überstunde", short: "Überstunde", unit: "stunde" }] },
-  {
-    key: "Cutter",
-    label: "Schnitt / Postproduktion",
+const FIELDS: Record<string, Fields> = {
+  Videograf: { software: cameras, prices: [...gear, half, { key: "ueberstunde", label: "Überstunde", short: "Überstunde", unit: "stunde" }] },
+  Cutter: {
     software: { label: "Software", placeholder: "z. B. DaVinci Resolve, Fusion" },
     prices: [
       day("tag_remote", "Tagessatz remote", "Tag remote"),
       day("tag_vorort", "Tagessatz vor Ort", "Tag vor Ort"),
       hour,
-      { key: "reel", label: "Reel bis 60 Sekunden", short: "Reel", unit: "stueck", hint: "9:16, Material wird geliefert, mit Untertiteln und einer Korrekturschleife" },
+      piece("reel", "Reel bis 60 Sekunden", "Reel", "9:16, Material wird geliefert, mit Untertiteln und einer Korrekturschleife"),
     ],
   },
-  {
-    key: "Fotograf",
-    label: "Fotografie",
-    software: cameras,
-    prices: [day("tag", "Tagessatz", "Tag"), half, hour, { key: "retusche", label: "Retusche pro Bild", short: "Retusche / Bild", unit: "stueck" }],
-  },
-  { key: "Drohnenoperator", label: "Drohne", software: { label: "Hersteller und Modell", placeholder: "z. B. DJI Mavic Pro" }, prices: [day("tag", "Tagessatz mit Drohne", "Tag"), half, { key: "einsatz", label: "Kurzeinsatz bis 2 Stunden", short: "Kurzeinsatz", unit: "stueck" }] },
-  { key: "Ton", label: "Ton", prices: [...gear, half] },
-  { key: "Licht", label: "Licht", prices: [...gear, half] },
-  {
-    key: "Sprecher",
-    label: "Sprecher / Voice-over",
-    prices: [
-      { key: "bis2min", label: "Aufnahme bis 2 Minuten, Nutzung im Web", short: "bis 2 Min.", unit: "stueck" },
-      { key: "minute", label: "Jede weitere Minute", short: "weitere Min.", unit: "stueck" },
-      hour,
-    ],
-  },
-  { key: "Visagist", label: "Make-up / Haare", prices: [day("tag", "Tagessatz", "Tag"), half, { key: "person", label: "Pro Person", short: "pro Person", unit: "stueck" }] },
-  { key: "Grafik", label: "Grafik / Motion Design", software: { label: "Software", placeholder: "z. B. Illustrator, Fusion" }, prices: [day("tag", "Tagessatz", "Tag"), hour] },
-  { key: "Übersetzer", label: "Übersetzung", prices: [{ key: "wort", label: "Pro Wort", short: "pro Wort", unit: "stueck" }, hour, day("tag", "Tagessatz Dolmetschen", "Tag Dolmetschen")] },
-  { key: "Sonstiges", label: "Sonstiges", software: { label: "Skills", placeholder: "Was kannst du besonders gut?" }, prices: [day("tag", "Tagessatz", "Tag"), half, hour] },
-];
+  Fotograf: { software: cameras, prices: [day("tag", "Tagessatz", "Tag"), half, hour, piece("retusche", "Retusche pro Bild", "Retusche / Bild")] },
+  Drohnenoperator: { software: { label: "Hersteller und Modell", placeholder: "z. B. DJI Mavic Pro" }, prices: [day("tag", "Tagessatz mit Drohne", "Tag"), half, piece("einsatz", "Kurzeinsatz bis 2 Stunden", "Kurzeinsatz")] },
+  Ton: { prices: [...gear, half] },
+  Licht: { prices: [...gear, half] },
+  Sprecher: { prices: [piece("bis2min", "Aufnahme bis 2 Minuten, Nutzung im Web", "bis 2 Min."), piece("minute", "Jede weitere Minute", "weitere Min."), hour] },
+  Visagist: { prices: [day("tag", "Tagessatz", "Tag"), half, piece("person", "Pro Person", "pro Person")] },
+  Grafik: { software: { label: "Software", placeholder: "z. B. Illustrator, Fusion" }, prices: [day("tag", "Tagessatz", "Tag"), hour] },
+  Übersetzer: { prices: [piece("wort", "Pro Wort", "pro Wort"), hour, day("tag", "Tagessatz Dolmetschen", "Tag Dolmetschen")] },
+  Technikverleih: { ware: true, software: offer("z. B. Kameras, Licht, Stative"), prices: rent },
+  "Kamera & Zubehör": { ware: true, software: offer("z. B. Objektive, Gimbal, Monitore"), prices: rent },
+  Hardware: { ware: true, software: offer("z. B. Rechner, Speicher"), prices: [piece("stueck", "Preis pro Stück", "Stück")] },
+  "Software & Abos": { ware: true, software: offer("z. B. Plug-ins, Musiklizenzen"), prices: [piece("monat", "Preis pro Monat", "Monat"), piece("jahr", "Preis pro Jahr", "Jahr")] },
+  Druck: { ware: true, software: offer("z. B. Fotobücher, Roll-ups"), prices: [piece("stueck", "Preis pro Stück", "Stück")] },
+  "Location & Studio": { ware: true, software: offer("z. B. Studio mit Hohlkehle, 80 m²"), prices: [piece("miete_halb", "Miete halber Tag", "½ Tag"), piece("miete_tag", "Miete ganzer Tag", "Tag")] },
+  Transport: { ware: true, software: offer("z. B. Transporter mit Fahrer"), prices: [piece("pro_tag", "Preis pro Tag", "Tag"), piece("km", "Preis pro Kilometer", "km")] },
+  Catering: { ware: true, software: offer("z. B. Frühstück und Mittagessen am Set"), prices: [piece("person", "Preis pro Person", "pro Person")] },
+  Sonstiges: { software: { label: "Skills", placeholder: "Was kannst du besonders gut?" }, prices: [day("tag", "Tagessatz", "Tag"), half, hour] },
+};
+// Jede Kategorie hat Felder; neu angelegte bekommen die üblichen Sätze
+export const serviceByKey = (key: string): ServiceField => ({ key, label: key, ...(Object.hasOwn(FIELDS, key) ? FIELDS[key] : { prices: [day("tag", "Tagessatz", "Tag"), half, hour] }) });
+// Kategorien eines Lieferanten stehen kommagetrennt in einem Feld
+export const splitTags = (tags: string | null) => (tags ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
 // Zeile „Du selbst“ im Netzwerk: was Jens selbst anbietet, dazu alles, wofür eigene Sätze eingetragen sind
 const OWN_SERVICES = ["Videograf", "Cutter", "Fotograf", "Drohnenoperator"];
 export const isOwnService = (key: string, self?: ProfileData) => OWN_SERVICES.includes(key) || !!self?.leistungen.some((s) => s.key === key);
-export const serviceByKey = (key: string) => SERVICES.find((s) => s.key === key);
 
 export const LEVELS = { sehr_gut: "Sehr gut", gut: "Gut", grundwissen: "Grundwissen" } as const;
 export const EMPLOYMENT = { haupt: "Ja, hauptberuflich", neben: "Ja, nebenberuflich", noch_nicht: "Noch nicht" } as const;
@@ -116,13 +118,13 @@ const money = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR
 // 640 → „640 €“, 0.12 → „0,12 €“, 12.5 → „12,50 €“
 export const price = (v: number) => (Number.isInteger(v) ? money.format(v) : money.format(v).replace(/,(\d)(?=\D|$)/, ",$10"));
 
-export const serviceName = (s: ServiceData) => (s.key === "Sonstiges" && s.bezeichnung) || serviceByKey(s.key)?.label || s.key;
+export const serviceName = (s: ServiceData) => (s.key === "Sonstiges" && s.bezeichnung) || s.key;
 
 // Alle Preise eines Profils als flache Liste, feste Felder zuerst
 export type Rate = { label: string; price: number; unit: string };
 export function ratesOf(data: ProfileData): Rate[] {
   return data.leistungen.flatMap((s) => [
-    ...(serviceByKey(s.key)?.prices ?? []).filter((p) => s.preise[p.key] !== undefined).map((p) => ({ label: `${serviceName(s)}: ${p.label}`, price: s.preise[p.key], unit: p.unit })),
+    ...serviceByKey(s.key).prices.filter((p) => s.preise[p.key] !== undefined).map((p) => ({ label: `${serviceName(s)}: ${p.label}`, price: s.preise[p.key], unit: p.unit })),
     ...s.eigene.map((e) => ({ label: `${serviceName(s)}: ${[e.text, e.einheit].filter(Boolean).join(", ")}`, price: e.preis, unit: "" })),
   ]);
 }

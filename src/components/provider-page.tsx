@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { callContexts, companyCall, listCompanies, primaryContacts, serviceTags } from "@/lib/queries";
 import { networkOverview } from "@/lib/network";
-import { isOwnService, serviceByKey } from "@/lib/network-fields";
+import { isOwnService, splitTags } from "@/lib/network-fields";
 import { serviceTagOptions } from "@/lib/service-tags";
 import { KIND_TONE, TONE_SOFT } from "@/lib/tones";
 import { ContactActions } from "@/components/contact-actions";
@@ -21,8 +21,6 @@ const t = {
   empty: "Noch keine Lieferanten. Lieferanten aus Lexware holst du unter Einstellungen mit „Jetzt mit Lexware abgleichen“, sonst oben neu anlegen.",
 };
 
-const splitTags = (tags: string | null) => (tags ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-
 // Liste der Lieferanten mit Pill-Filter nach Kategorie, Suche und Kontaktknöpfen
 export async function ProviderPage({ params }: { params: Record<string, string | string[] | undefined> }) {
   const kind = "lieferant";
@@ -39,7 +37,7 @@ export async function ProviderPage({ params }: { params: Record<string, string |
     // Im Netzwerk zählt, was in der Tabelle steht: ohne Archivierte, mit der Zeile „Du selbst“
     const everyone = query || tag ? await listCompanies(undefined, kind) : rows;
     for (const c of everyone) if (overview.byCompany.get(c.id)?.archived) for (const x of splitTags(c.tags)) count.set(x, (count.get(x) ?? 0) - 1);
-    for (const x of options) if (serviceByKey(x) && isOwnService(x, overview.self?.data)) count.set(x, (count.get(x) ?? 0) + 1);
+    for (const x of options) if (isOwnService(x, overview.self?.data)) count.set(x, (count.get(x) ?? 0) + 1);
   }
   const tags = [...options, ...used.map((u) => u.tag).filter((t) => !options.includes(t))].map((t) => ({ tag: t, n: count.get(t) ?? 0 }));
   const people = await primaryContacts(rows.map((r) => r.id));
