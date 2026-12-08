@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, companies, dealPayerId, deals, lexwareVouchers, voucherFiles, type Deal, type LexwareVoucher, type Stage } from "@/db/schema";
 import { companyForLexwareContact } from "./lexware";
@@ -298,6 +298,42 @@ export async function usedVoucherKeys() {
   return new Set(rows.flatMap((r) => [r.o, r.i].filter(Boolean).map((n) => `${r.lx}|${n}`)));
 }
 
+// Lexware hat beim Betrag immer Vorrang: Nettobetrag der verknüpften Rechnung, sonst des Angebots.
+// Gilt auch für bezahlte Vorgänge, sonst bliebe dort eine alte Schätzung stehen. Ohne dealId für alle Vorgänge.
+export async function pullAmounts(dealId?: number): Promise<string[]> {
+  const log: string[] = [];
+  const rows = await db
+    .select({ deal: deals, lexwareId: companies.lexwareId })
+    .from(deals)
+    .innerJoin(companies, eq(companies.id, dealPayerId))
+    .where(and(ne(deals.stage, "verloren"), isNotNull(companies.lexwareId), dealId ? eq(deals.id, dealId) : undefined));
+  const numbers = rows.flatMap(({ deal }) => [deal.offerNumber, deal.invoiceNumber]).filter((n): n is string => !!n);
+  if (!numbers.length) return log;
+  const vouchers = await db.select().from(lexwareVouchers).where(inArray(lexwareVouchers.number, numbers));
+  for (const { deal, lexwareId } of rows) {
+    const find = (type: string, number: string | null) =>
+      number ? vouchers.find((v) => v.type === type && v.number === number && v.contactId === lexwareId) : undefined;
+    const voucher = find("invoice", deal.invoiceNumber) ?? find("quotation", deal.offerNumber);
+    if (!voucher) continue;
+    let net = voucher.netAmount;
+    // Frisch eingetragene oder in Lexware geänderte Belege: der Nettobetrag steht nur in den Details
+    if (!voucher.detailsLoaded && voucher.status !== "draft" && process.env.LEXWARE_API_KEY) {
+      try {
+        await pause();
+        await loadDetails(voucher);
+        const [fresh] = await db.select({ net: lexwareVouchers.netAmount }).from(lexwareVouchers).where(eq(lexwareVouchers.id, voucher.id));
+        net = fresh.net;
+      } catch (e) {
+        console.error(`Betrag von Beleg ${voucher.number} konnte nicht geladen werden:`, e);
+      }
+    }
+    if (net === null || (deal.amountNet !== null && Number(net) === Number(deal.amountNet))) continue;
+    await db.update(deals).set({ amountNet: net }).where(eq(deals.id, deal.id));
+    log.push(`${deal.title}: Betrag ${net} aus Lexware`);
+  }
+  return log;
+}
+
 // Lexware-Belege mit Vorgängen abgleichen; ändert nur eindeutige Fälle
 export async function reconcileDeals(): Promise<string[]> {
   const log: string[] = [];
@@ -307,6 +343,7 @@ export async function reconcileDeals(): Promise<string[]> {
     .innerJoin(companies, eq(companies.id, dealPayerId))
     .where(and(notInArray(deals.stage, ["verloren", "bezahlt"]), isNotNull(companies.lexwareId)));
   if (!active.length) {
+    log.push(...(await pullAmounts()));
     log.push(...(await handleFreshVouchers()));
     log.push(...(await refreshLexwareRejectTasks()));
     return log;
@@ -364,13 +401,6 @@ export async function reconcileDeals(): Promise<string[]> {
 
     // 4. Phase nach Rechnungsstatus
     const invoice = current.invoiceNumber ? vouchers.find((v) => v.number === current.invoiceNumber) : undefined;
-
-    // 5. Betrag nachziehen, wenn der verknüpfte Beleg in Lexware geändert wurde (Rechnung vor Angebot)
-    const target = invoice?.netAmount ?? (invoice ? null : offer?.netAmount) ?? null;
-    if (target !== null && Number(target) !== Number(current.amountNet)) {
-      await db.update(deals).set({ amountNet: target }).where(eq(deals.id, current.id));
-      log.push(`${current.title}: Betrag ${target} aus Lexware`);
-    }
     if (invoice && PAID.includes(invoice.status)) {
       await changeStage(current.id, "bezahlt");
       log.push(`${current.title}: bezahlt`);
@@ -380,6 +410,8 @@ export async function reconcileDeals(): Promise<string[]> {
     }
   }
 
+  // 5. Beträge nachziehen, auch bei bezahlten Vorgängen
+  log.push(...(await pullAmounts()));
   log.push(...(await handleFreshVouchers()));
   log.push(...(await refreshLexwareRejectTasks()));
 

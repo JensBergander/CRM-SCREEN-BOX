@@ -37,6 +37,11 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
   if (!data) notFound();
   const { deal } = data;
   const vouchers = await vouchersForDeal(deal);
+  // Beleg, aus dem der Betrag kommt (Rechnung vor Angebot); dann ist das Betragsfeld gesperrt
+  const amountVoucher =
+    vouchers.linked.find((v) => v.type === "invoice" && v.number === deal.invoiceNumber) ?? vouchers.linked.find((v) => v.type === "quotation" && v.number === deal.offerNumber);
+  const amountFrom =
+    deal.stage !== "verloren" && amountVoucher && amountVoucher.netAmount !== null ? `${amountVoucher.type === "invoice" ? "Rechnung" : "Angebot"} ${amountVoucher.number}` : null;
   const planning = await loadPlanningAction(deal.id);
   const [postOpen, payment] = await Promise.all([postQuestions(deal.id), deal.stage === "rechnung" ? paymentDues([deal.id]).then((m) => m.get(deal.id)) : undefined]);
   const competitors = await competitorNames();
@@ -205,6 +210,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
             <EditDealForm
               key={`${deal.title}-${deal.contactId}-${deal.billingCompanyId}`}
               deal={deal}
+              amountFrom={amountFrom}
               contacts={await contactOptions(deal.companyId, deal.contactId)}
               companies={billingOptions.filter((c) => c.id !== deal.companyId)}
             />

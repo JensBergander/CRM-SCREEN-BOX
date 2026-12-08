@@ -106,3 +106,10 @@ export const dayDe = (at: Date) => weekdayDay.format(at).replace(".,", "").repla
 export function whenDe(at: Date, allDay = false): string {
   return `${dayDe(at)} ${allDay ? "ganztägig" : timeDe(at)}`;
 }
+
+// Abgetippter Projektname zur Bestätigung: Groß-/Kleinschreibung, Leer- und Sonderzeichen (z. B. ») zählen nicht
+export function sameTitle(typed: string, title: string): boolean {
+  const plain = (v: string) => v.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  // Titel nur aus Sonderzeichen: dann zeichengenau
+  return plain(title) ? plain(typed) === plain(title) : typed.trim() === title.trim();
+}

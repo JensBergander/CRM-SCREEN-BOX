@@ -5,7 +5,7 @@ import { useOptimistic, useState, useSyncExternalStore, useTransition } from "re
 import { ChevronsLeft } from "lucide-react";
 import { moveDealAction } from "@/app/(app)/actions";
 import { LOST_REASONS, type LostReason, type Stage } from "@/db/schema";
-import { daysSince, euro } from "@/lib/format";
+import { daysSince, euro, sameTitle } from "@/lib/format";
 import { BOARD_STAGES, LOST_REASON_LABEL, STAGE_DOT, STAGE_LABEL } from "@/lib/labels";
 import { STAGE_TONE, TONE_WASH } from "@/lib/tones";
 import type { DealRow } from "@/lib/queries";
@@ -105,6 +105,7 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
   const [, startTransition] = useTransition();
   const [dragging, setDragging] = useState<number | null>(null);
   const [lostFor, setLostFor] = useState<DealRow | null>(null);
+  const [paidFor, setPaidFor] = useState<DealRow | null>(null);
   const [planFor, setPlanFor] = useState<DealRow | null>(null);
   // eingeklappte Spalten; je Browser gemerkt (localStorage als externer Speicher, auf dem Server leer)
   const collapsedRaw = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => "[]");
@@ -128,6 +129,10 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
       setLostFor(deal);
       return;
     }
+    if (stage === "bezahlt") {
+      setPaidFor(deal);
+      return;
+    }
     startTransition(async () => {
       move({ id: deal.id, stage });
       await moveDealAction(deal.id, stage);
@@ -142,6 +147,15 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
     startTransition(async () => {
       move({ id: deal.id, stage: "verloren" });
       await moveDealAction(deal.id, "verloren", { reason, note, competitor });
+    });
+  }
+
+  function confirmPaid(typed: string) {
+    const deal = paidFor!;
+    setPaidFor(null);
+    startTransition(async () => {
+      move({ id: deal.id, stage: "bezahlt" });
+      await moveDealAction(deal.id, "bezahlt", undefined, typed);
     });
   }
 
@@ -261,8 +275,48 @@ export function DealBoard({ deals, competitors = [], today, payments = {}, shoot
       </div>
 
       {lostFor && <LostDialog deal={lostFor} competitors={competitors} onCancel={() => setLostFor(null)} onConfirm={confirmLost} />}
+      {paidFor && <PaidDialog title={paidFor.title} onCancel={() => setPaidFor(null)} onConfirm={confirmPaid} />}
       {planFor && <PlanningDialog dealId={planFor.id} title={`${planFor.companyName} · ${planFor.title}`} onClose={() => setPlanFor(null)} />}
     </>
+  );
+}
+
+// Sicherheitsabfrage vor „Bezahlt“ von Hand: Projektnamen abtippen
+export function PaidDialog({ title, onCancel, onConfirm }: { title: string; onCancel: () => void; onConfirm: (typed: string) => void }) {
+  const [typed, setTyped] = useState("");
+  const ok = sameTitle(typed, title);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Wirklich als bezahlt kennzeichnen?"
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+    >
+      <form
+        className="flex w-full max-w-md flex-col gap-4 rounded-3xl bg-surface p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) onConfirm(typed);
+        }}
+      >
+        <h2 className="text-lg font-bold">Wirklich als bezahlt kennzeichnen?</h2>
+        <p className="text-sm text-muted">
+          Ist die Rechnung in Lexware bezahlt, stellt das CRM den Vorgang selbst um. Von Hand brauchst du das nur, wenn es keine Rechnung gibt, z. B. bei
+          kostenlosen Leistungen.
+        </p>
+        <p className="text-sm">
+          Zur Bestätigung den Projektnamen eintippen: <strong className="[overflow-wrap:anywhere]">{title}</strong>
+        </p>
+        <Field label="Projektname">
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className={btnQuiet}>Abbrechen</button>
+          <button type="submit" disabled={!ok} className={`${btnPrimary} disabled:opacity-40`}>Als bezahlt kennzeichnen</button>
+        </div>
+      </form>
+    </div>
   );
 }
 

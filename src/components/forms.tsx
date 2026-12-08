@@ -14,7 +14,7 @@ import type { Company, CompanyKind, Deal, LostReason, Stage } from "@/db/schema"
 import type { TagOptions } from "@/lib/service-tags";
 import { STAGE_DOT, STAGE_LABEL } from "@/lib/labels";
 import { STAGE_TONE, TONE_SOFT } from "@/lib/tones";
-import { LostDialog } from "./deal-board";
+import { LostDialog, PaidDialog } from "./deal-board";
 import { PlanningDialog } from "./planning";
 import { AddressSearch } from "./place-input";
 import { RunningDot } from "./timeline";
@@ -55,8 +55,11 @@ export function StageControl({ deal, competitors = [] }: { deal: Pick<Deal, "id"
   const [pending, startTransition] = useTransition();
   const [lost, setLost] = useState(false);
   const [plan, setPlan] = useState(false);
-  const go = (stage: Stage, l?: { reason: LostReason; note: string; competitor: string }) => {
-    startTransition(() => moveDealAction(deal.id, stage, l));
+  const [paid, setPaid] = useState(false);
+  const go = (stage: Stage, l?: { reason: LostReason; note: string; competitor: string }, paidConfirm?: string) => {
+    // „Bezahlt“ von Hand erst nach der Sicherheitsabfrage
+    if (stage === "bezahlt" && paidConfirm === undefined) return setPaid(true);
+    startTransition(() => moveDealAction(deal.id, stage, l, paidConfirm));
     // Beim Beauftragen gleich die Produktion planen
     if (stage === "beauftragt") setPlan(true);
   };
@@ -100,6 +103,16 @@ export function StageControl({ deal, competitors = [] }: { deal: Pick<Deal, "id"
         )}
       </div>
       {plan && <PlanningDialog dealId={deal.id} title={deal.title} onClose={() => setPlan(false)} />}
+      {paid && (
+        <PaidDialog
+          title={deal.title}
+          onCancel={() => setPaid(false)}
+          onConfirm={(typed) => {
+            setPaid(false);
+            go("bezahlt", undefined, typed);
+          }}
+        />
+      )}
       {lost && (
         <LostDialog
           deal={deal}
@@ -133,7 +146,7 @@ export function CompetitorForm({ dealId, current, competitors }: { dealId: numbe
   );
 }
 
-export function EditDealForm({ deal, contacts, companies }: { deal: Deal; contacts: { id: number; name: string }[]; companies: { id: number; name: string }[] }) {
+export function EditDealForm({ deal, contacts, companies, amountFrom }: { deal: Deal; amountFrom: string | null; contacts: { id: number; name: string }[]; companies: { id: number; name: string }[] }) {
   const [state, action, pending] = useActionState(updateDealAction.bind(null, deal.id), undefined);
   return (
     <form action={action} className="flex flex-col gap-4 px-5 pb-5 pt-2">
@@ -144,17 +157,18 @@ export function EditDealForm({ deal, contacts, companies }: { deal: Deal; contac
         <ContactSelect options={contacts} defaultValue={deal.contactId} />
       </Field>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
-        <Field label="Betrag netto (€)">
-          <Input name="amountNet" className="money" inputMode="decimal" defaultValue={deal.amountNet?.replace(".", ",") ?? ""} />
+        {/* key je Feld: nach dem Verknüpfen eines Belegs zeigt das offene Formular sofort die neuen Werte */}
+        <Field label="Betrag netto (€)" hint={amountFrom ? `aus Lexware, ${amountFrom}` : undefined}>
+          <Input key={deal.amountNet} name="amountNet" className={`money ${amountFrom ? "opacity-60" : ""}`} inputMode="decimal" readOnly={!!amountFrom} defaultValue={deal.amountNet?.replace(".", ",") ?? ""} />
         </Field>
         <Field label="Projektdatum" hint="folgt automatisch dem ersten Termin aus der Planung">
           <DateInput name="projectDate" defaultValue={deal.projectDate ?? ""} full />
         </Field>
         <Field label="Angebotsnr. (Lexware)">
-          <Input name="offerNumber" defaultValue={deal.offerNumber ?? ""} />
+          <Input key={deal.offerNumber} name="offerNumber" defaultValue={deal.offerNumber ?? ""} />
         </Field>
         <Field label="Rechnungsnr. (Lexware)">
-          <Input name="invoiceNumber" defaultValue={deal.invoiceNumber ?? ""} />
+          <Input key={deal.invoiceNumber} name="invoiceNumber" defaultValue={deal.invoiceNumber ?? ""} />
         </Field>
       </div>
       <Field label="Rechnung an" hint="Nur wenn du als Subunternehmer arbeitest und die Rechnung an eine andere Firma geht.">

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { activities, activityPeople, appState, companies, COMPANY_KINDS, DEAL_ARTEN, type DealArt, contacts, people, dealSuppliers, taskPeople, deals, emails, LOST_REASONS, mailIgnore, productionDays, STAGES, tasks, whatsappMessages, type Email } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { suggestFolderName, tidyMailText, todayIso } from "@/lib/format";
+import { sameTitle, suggestFolderName, tidyMailText, todayIso } from "@/lib/format";
 import {
   createInLexware,
   dismissDuplicate,
@@ -27,7 +27,7 @@ import { saveDisplayName } from "@/lib/profile";
 import { deleteDealWebsite, linkWebsiteEvent, ownWebsiteEvent, setWebsitePublic, syncDealWebsite, uploadWebsiteImage } from "@/lib/website";
 import { parseSignature, type SignatureData } from "@/lib/signature";
 import { sendDigest } from "@/lib/digest";
-import { archiveVoucher, createDealFromVoucher, linkVoucher, quickReconcile, reconcileDeals, resolveVoucherQuestions, syncVouchers } from "@/lib/lexware-sync";
+import { archiveVoucher, createDealFromVoucher, linkVoucher, pullAmounts, quickReconcile, reconcileDeals, resolveVoucherQuestions, syncVouchers } from "@/lib/lexware-sync";
 import { createQuotationDraft } from "@/lib/lexware-draft";
 import { cleanName, compatibleNames, createContact, fullName, likeWord, mergeNames, sameName, selectContacts } from "@/lib/people";
 import { saveAutoReplySettings } from "@/lib/autoreply";
@@ -170,6 +170,8 @@ export async function updateDealAction(dealId: number, _: FormState, form: FormD
     .set({ ...parsed.data, offerNumber, invoiceNumber, oneOff, billingCompanyId, compareOnly: form.get("compareOnly") === "on", ...(contactId !== undefined && { contactId }) })
     .where(eq(deals.id, dealId));
   if (current) await afterNumbersChanged(dealId, current, { offerNumber, invoiceNumber, billingCompanyId });
+  // Mit verknüpftem Beleg gilt der Betrag aus Lexware, egal was im Formular stand
+  await pullAmounts(dealId);
   if (
     current &&
     (current.title !== parsed.data.title || (current.notes ?? null) !== (parsed.data.notes ?? null) || (contactId !== undefined && contactId !== current.contactId))
@@ -224,9 +226,15 @@ export async function moveDealAction(
   dealId: number,
   stage: (typeof STAGES)[number],
   lost?: { reason: (typeof LOST_REASONS)[number]; note?: string; competitor?: string },
+  // „Bezahlt“ von Hand nur mit abgetipptem Projektnamen; sonst setzt es der Lexware-Abgleich
+  paidConfirm?: string,
 ) {
   await getCurrentUser();
   z.enum(STAGES).parse(stage);
+  if (stage === "bezahlt") {
+    const [deal] = await db.select({ title: deals.title }).from(deals).where(eq(deals.id, dealId));
+    if (!deal || !sameTitle(String(paidConfirm ?? ""), deal.title)) throw new Error("„Bezahlt“ wurde nicht bestätigt.");
+  }
   if (lost) z.enum(LOST_REASONS).parse(lost.reason);
   await changeStage(dealId, stage, lost && { reason: lost.reason, note: lost.note });
   if (stage === "verloren" && lost?.competitor?.trim()) {
@@ -607,7 +615,7 @@ export async function confirmDealAction(dealId: number): Promise<{ from?: "anfra
 }
 
 // Für Formulare mit gebundenen Argumenten (FormData wird ignoriert)
-export async function advanceDealAction(dealId: number, stage: "angebot" | "beauftragt" | "bearbeitung" | "erledigt" | "rechnung" | "bezahlt") {
+export async function advanceDealAction(dealId: number, stage: "angebot" | "beauftragt" | "bearbeitung" | "erledigt" | "rechnung") {
   await moveDealAction(dealId, stage);
 }
 
