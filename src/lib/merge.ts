@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, activityPeople, calendarEvents, companies, contacts, dealSuppliers, deals, emails, people, taskPeople, tasks } from "@/db/schema";
+import { activities, activityPeople, calendarEvents, companies, contacts, dealSuppliers, deals, emails, networkMembers, networkProfiles, networkRequests, people, taskPeople, tasks } from "@/db/schema";
 import { compatibleNames, contactCols, mergeNames } from "./people";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -124,6 +124,12 @@ export async function mergeCompanies(fromId: number, intoId: number): Promise<{ 
     await tx.update(activities).set({ companyId: into.id }).where(eq(activities.companyId, from.id));
     await tx.update(emails).set({ companyId: into.id }).where(eq(emails.companyId, from.id));
     await tx.update(calendarEvents).set({ companyId: into.id }).where(eq(calendarEvents.companyId, from.id));
+
+    // Netzwerk-Profil mitnehmen; haben beide einen Stand, gilt der der bleibenden Firma
+    await tx.update(networkRequests).set({ companyId: into.id }).where(eq(networkRequests.companyId, from.id));
+    await tx.update(networkProfiles).set({ companyId: into.id }).where(eq(networkProfiles.companyId, from.id));
+    const [member] = await tx.select({ id: networkMembers.companyId }).from(networkMembers).where(eq(networkMembers.companyId, into.id));
+    if (!member) await tx.update(networkMembers).set({ companyId: into.id }).where(eq(networkMembers.companyId, from.id));
 
     // CRM-eigene Felder ergänzen; Stammdaten nur, wenn sie nicht aus Lexware kommen
     const tags = [...new Set([into.tags, from.tags].flatMap((t) => t?.split(",") ?? []).map((t) => t.trim()).filter(Boolean))].join(", ");

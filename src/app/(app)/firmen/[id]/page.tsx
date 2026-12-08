@@ -21,6 +21,7 @@ import { Badge, btnAccent, btnSecondary, Card, Empty, LexwareBadge, Money, Row }
 import { LexwareActions } from "@/components/lexware-actions";
 import { OlderMails } from "@/components/older-mails";
 import { BackButton } from "@/components/back-button";
+import { NetworkCard } from "@/components/network-card";
 import { MergeCompany } from "@/components/merge-company";
 import { mergeCandidates } from "@/lib/merge";
 import { nextAppointment } from "@/lib/appointments";
@@ -161,6 +162,8 @@ export default async function CompanyPage({ params }: PageProps<"/firmen/[id]">)
           <MergeCompany company={{ id: company.id, name: company.name.trim(), lexwareId: company.lexwareId }} candidates={await mergeCandidates(company.id)} />
         </div>
       </details>
+
+      {supplier && <NetworkCard company={company} />}
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="Zeitleiste" aside={<OlderMails companyId={company.id} />}>

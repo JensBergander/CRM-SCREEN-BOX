@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { appState, companies, contacts, people as peopleTable, type Company, type CompanyKind } from "@/db/schema";
 import { cleanName, compatibleNames, createContact, mergeNames, sameName, selectContacts } from "./people";
 import { suggestFolderName, todayIso } from "./format";
+import { latestProfile } from "./network";
 import { syncCompanyCalendars, syncPersonCalendars } from "./calendar";
 
 const API = "https://api.lexware.io/v1";
@@ -428,7 +429,9 @@ export async function createInLexware(companyId: number, opts: { customer: boole
     };
   }
   if (company.street || company.zip || company.city) {
-    body.addresses = { billing: [{ street: company.street ?? undefined, zip: company.zip ?? undefined, city: company.city ?? undefined, countryCode: "DE" }] };
+    // Land aus dem Netzwerk-Profil, z. B. Freelancer aus Österreich
+    const country = (await latestProfile(companyId))?.data.land;
+    body.addresses = { billing: [{ street: company.street ?? undefined, zip: company.zip ?? undefined, city: company.city ?? undefined, countryCode: country && country !== "XX" ? country : "DE" }] };
   }
   const mail = company.email ?? (opts.person ? people[0]?.email : null);
   const phone = company.phone ?? (opts.person ? people[0]?.phone ?? people[0]?.mobile : null);

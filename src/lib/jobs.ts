@@ -7,6 +7,7 @@ import { syncLexwareContactsIfDue } from "./lexware";
 import { cleanupPdfs, reconcileDeals, syncVouchers } from "./lexware-sync";
 import { mailboxes } from "./graph";
 import { syncMailboxes } from "./mail";
+import { sendCheckMails } from "./network";
 import { refreshPaymentTasks } from "./payments";
 import { startWork } from "./pipeline";
 import { createAnniversaryTasks } from "./reminders";
@@ -38,6 +39,7 @@ export async function runJobs() {
   await step("jahres-erinnerung", createAnniversaryTasks);
   if (mailboxes().length) {
     await step("montagsmail", sendDigestIfDue);
+    await step("netzwerk-nachfrage", sendCheckMails);
     await step("kalender", retryCalendarSync);
     await step("termine", syncAppointments);
   }

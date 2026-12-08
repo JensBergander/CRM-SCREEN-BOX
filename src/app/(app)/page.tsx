@@ -23,6 +23,8 @@ import { STAGE_DOT, STAGE_LABEL } from "@/lib/labels";
 import { AppointmentReview, AppointmentsRefresh } from "@/components/appointment-actions";
 import { companyOptions } from "@/lib/queries";
 import { whenDe } from "@/lib/format";
+import { networkTodos } from "@/lib/network";
+import { NetworkTodos } from "@/components/network-todos";
 
 
 // Summe mit sichtbarem „netto“ (Geldeingang ist durchgehend netto)
@@ -49,7 +51,7 @@ function weekLabel(from: string, to: string) {
 }
 
 export default async function StartPage() {
-  const [user, data, upcoming, questions, recent, competitors, postOpen, forecast, appointments, reviews, stale, companyList] = await Promise.all([
+  const [user, data, upcoming, questions, recent, competitors, postOpen, forecast, appointments, reviews, stale, companyList, network] = await Promise.all([
     getCurrentUser(),
     getDashboard(),
     upcomingProductionDays(todayIso(), addDaysIso(todayIso(), 14)),
@@ -62,6 +64,7 @@ export default async function StartPage() {
     reviewQuestions(),
     appointmentsStale(),
     companyOptions(),
+    networkTodos(),
   ]);
   const forecastMax = Math.max(1, forecast.overdue.sum, forecast.later.sum, ...forecast.weeks.map((w) => w.sum), ...forecast.stages.map((s) => s.sum));
   const now = new Date();
@@ -132,6 +135,12 @@ export default async function StartPage() {
       {postOpen.length > 0 && (
         <Card title="Wie lange brauchst du noch?" aside={<Badge tone="danger">{postOpen.length} in Bearbeitung ohne Ende</Badge>}>
           <PostQuestions items={postOpen} today={todayIso()} />
+        </Card>
+      )}
+
+      {network.length > 0 && (
+        <Card title="Freelancer-Netzwerk" aside={<Link href="/lieferanten?ansicht=netzwerk" className="text-[13px] text-muted">Netzwerk</Link>}>
+          <NetworkTodos items={network} />
         </Card>
       )}
 

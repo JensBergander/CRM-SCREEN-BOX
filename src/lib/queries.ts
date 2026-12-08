@@ -549,6 +549,7 @@ export async function listCompanies(query?: string, kind: CompanyKind | "alle" =
       tags: companies.tags,
       notes: companies.notes,
       city: companies.city,
+      rating: companies.rating,
       emailDomain: companies.emailDomain,
       customerNumber: companies.customerNumber,
       supplierNumber: companies.supplierNumber,

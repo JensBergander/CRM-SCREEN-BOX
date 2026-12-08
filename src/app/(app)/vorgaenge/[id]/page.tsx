@@ -16,6 +16,7 @@ import { TaskList } from "@/components/task-list";
 import { DealFollowUp } from "@/components/follow-ups";
 import { Timeline } from "@/components/timeline";
 import { ContactActions } from "@/components/contact-actions";
+import { supplierRates } from "@/lib/network";
 import { SupplierCard } from "@/components/suppliers";
 import { Badge, btnSecondary, Card, LexwareBadge, Money } from "@/components/ui";
 import { STAGE_TONE } from "@/lib/tones";
@@ -49,7 +50,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
   // „Rechnung an“: als Subunternehmer für eine andere Firma gearbeitet
   const [billingName, billingOptions] = await Promise.all([deal.billingCompanyId ? companyName(deal.billingCompanyId) : null, companyOptions(true)]);
   const folder = data.folderName ? await folderLink(deal, data.folderName) : null;
-  const [suppliers, supplierOptions, staff] = await Promise.all([suppliersForDeal(deal.id), supplierNames(), companyPeople(deal.companyId)]);
+  const [suppliers, supplierOptions, staff, rates] = await Promise.all([suppliersForDeal(deal.id), supplierNames(), companyPeople(deal.companyId), supplierRates()]);
   // Ansprechpartner des Vorgangs ist bei Notizen und Aufgaben vorausgewählt
   const contactPerson = data.contact?.personId ? [data.contact.personId] : [];
   // Anrufen und Mailen direkt aus dem Kopf: Ansprechpartner des Vorgangs zuerst, sonst die Firma
@@ -199,7 +200,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/vor
             </Card>
           )}
           <Card title="Lieferanten">
-            <SupplierCard dealId={deal.id} amountNet={deal.amountNet} rows={suppliers} options={supplierOptions} />
+            <SupplierCard dealId={deal.id} amountNet={deal.amountNet} rows={suppliers} options={supplierOptions} rates={rates} />
           </Card>
           <Card title="Lexware">
             <LexwareVouchers dealId={deal.id} linked={vouchers.linked} candidates={vouchers.candidates} questions={vouchers.questions} archived={vouchers.archived} hasLexware={vouchers.hasLexware} />

@@ -8,6 +8,8 @@ import { serviceTagOptions } from "@/lib/service-tags";
 import { autoReplyCount, autoReplySettings } from "@/lib/autoreply";
 import { folderTemplate } from "@/lib/folders";
 import { btnQuiet, Card, Empty, PageHeader, Row } from "@/components/ui";
+import { OwnRatesButton } from "@/components/network-request";
+import { latestProfile } from "@/lib/network";
 import { removeIgnoreAction } from "../actions";
 import { getCurrentUser } from "@/lib/auth";
 import { displayName } from "@/lib/profile";
@@ -51,6 +53,14 @@ export default async function SettingsPage() {
       </Card>
       <Card title="Kategorien für Lieferanten" className="max-w-2xl">
         <ServiceTagsForm tags={await serviceTagOptions()} />
+      </Card>
+      <Card title="Deine eigenen Sätze" className="max-w-2xl">
+        <div className="flex flex-col gap-3 px-5 pb-5">
+          <p className="text-sm text-muted">
+            Stehen als Zeile „Du selbst“ über den Preisen im Netzwerk. Du füllst dafür dasselbe Formular aus wie die Freelancer.
+          </p>
+          <div><OwnRatesButton filled={!!(await latestProfile(null))} /></div>
+        </div>
       </Card>
       <Card title="Vorlage für Projektordner" className="max-w-2xl">
         <FolderTemplateForm template={await folderTemplate()} />

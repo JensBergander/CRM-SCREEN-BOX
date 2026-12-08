@@ -233,6 +233,65 @@ export const dealSuppliers = mysqlTable(
   (t) => [uniqueIndex("deal_suppliers_unique").on(t.dealId, t.companyId), index("deal_suppliers_company_idx").on(t.companyId)],
 );
 
+// Freelancer-Netzwerk: persönlicher Link zum Profilformular auf screen-box.de/netzwerk/<token>.
+// Ohne Firma = dein eigenes Profil (Zeile „Du selbst“ im Preisvergleich).
+export const networkRequests = mysqlTable(
+  "network_requests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    token: varchar("token", { length: 64 }).notNull().unique(),
+    // letzter gültiger Tag (Berlin)
+    expiresOn: date("expires_on", { mode: "string" }).notNull(),
+    sentAt: timestamp("sent_at"),
+    remindedAt: timestamp("reminded_at"),
+    submittedAt: timestamp("submitted_at"),
+    blockedAt: timestamp("blocked_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("network_requests_company_idx").on(t.companyId)],
+);
+
+// Ausgefülltes Profil. Jede neue Abfrage legt eine neue Fassung an, damit frühere Preise sichtbar bleiben;
+// Korrekturen über denselben Link ändern dieselbe Fassung. Es gilt immer die neueste.
+export const networkProfiles = mysqlTable(
+  "network_profiles",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    companyId: int("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    // leer = von dir eingetragen, z. B. Preise aus einer Mail
+    requestId: int("request_id").unique().references(() => networkRequests.id, { onDelete: "set null" }),
+    // Angaben als JSON, Aufbau: ProfileData in src/lib/network-fields.ts
+    data: text("data").notNull(),
+    // Einwilligung: Zeitpunkt und genauer Wortlaut des Häkchens
+    consentAt: timestamp("consent_at"),
+    consentText: text("consent_text"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("network_profiles_company_idx").on(t.companyId)],
+);
+
+// Stand eines Lieferanten im Netzwerk. Gelöscht wird nie automatisch.
+export const networkMembers = mysqlTable("network_members", {
+  companyId: int("company_id")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  // Link, über den jemand bleiben, sich archivieren oder die Löschung beantragen kann
+  statusToken: varchar("status_token", { length: 64 }).notNull().unique(),
+  // neues oder geändertes Profil, das du noch nicht als gesehen markiert hast
+  unseen: boolean("unseen").notNull().default(false),
+  // Abweichungen zu den Stammdaten als JSON, warten auf „Übernehmen“ oder „Behalten“
+  changes: text("changes"),
+  // ab hier schlägt das CRM vor, die Preise neu abzufragen (12 Monate)
+  refreshOn: date("refresh_on", { mode: "string" }),
+  // zuletzt bestätigt (ausgefüllt oder „Ich bleibe dabei“); 24 Monate später fragt eine Mail nach
+  confirmedAt: timestamp("confirmed_at"),
+  checkSentAt: timestamp("check_sent_at"),
+  archivedAt: timestamp("archived_at"),
+  deletionRequestedAt: timestamp("deletion_requested_at"),
+});
+
 // Produktionstage eines Vorgangs; jeder Tag hat (ohne „durchgehend blocken“) seinen eigenen Kalendertermin
 export const productionDays = mysqlTable(
   "production_days",

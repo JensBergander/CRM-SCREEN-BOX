@@ -5,6 +5,7 @@ import { serviceTagOptions } from "@/lib/service-tags";
 import { KIND_TONE, TONE_SOFT } from "@/lib/tones";
 import { ContactActions } from "@/components/contact-actions";
 import { SearchBox } from "@/components/search-box";
+import { NetworkTable } from "@/components/network-table";
 import { btnPrimary, Card, Empty, LexwareBadge, PageHeader } from "@/components/ui";
 
 const t = {
@@ -29,38 +30,52 @@ export async function ProviderPage({ params }: { params: Record<string, string |
   // Alle vorgegebenen Kategorien in ihrer Reihenfolge, dazu noch vergebene, die nicht mehr in der Auswahl stehen
   const count = new Map(used.map((u) => [u.tag, u.n]));
   const tags = [...options, ...used.map((u) => u.tag).filter((t) => !options.includes(t))].map((t) => ({ tag: t, n: count.get(t) ?? 0 }));
+  const network = params.ansicht === "netzwerk";
   const people = await primaryContacts(rows.map((r) => r.id));
   const calls = await callContexts(rows.map((r) => r.id));
 
   const chip = (on: boolean) =>
     `inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface"}`;
   const href = (tg?: string) => {
-    const p = new URLSearchParams({ ...(tg && { [t.param]: tg }), ...(query && { q: query }) }).toString();
+    const p = new URLSearchParams({ ...(tg && { [t.param]: tg }), ...(query && { q: query }), ...(network && { ansicht: "netzwerk" }) }).toString();
     return p ? `${t.path}?${p}` : t.path;
   };
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader area="lieferanten" title={t.title} sub={t.sub}>
-        <SearchBox defaultValue={query} placeholder={t.search} keep={{ [t.param]: tag }} />
+        <SearchBox defaultValue={query} placeholder={t.search} keep={{ [t.param]: tag, ansicht: network ? "netzwerk" : undefined }} />
         <Link href={`/firmen/neu?art=${kind}`} className={btnPrimary}>
           <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
           {t.add}
         </Link>
       </PageHeader>
 
+      <nav aria-label="Ansicht" className="flex w-fit gap-1 rounded-full bg-line p-1">
+        {[{ on: !network, label: "Alle Lieferanten", view: undefined }, { on: network, label: "Netzwerk", view: "netzwerk" }].map((v) => (
+          <Link
+            key={v.label}
+            href={`${t.path}?${new URLSearchParams({ ...(v.view && { ansicht: v.view }), ...(tag && { [t.param]: tag }), ...(query && { q: query }) })}`}
+            aria-current={v.on ? "page" : undefined}
+            className={`inline-flex min-h-9 items-center rounded-full px-4 text-[13px] font-semibold pointer-coarse:min-h-11 ${v.on ? "bg-surface text-ink" : "text-muted"}`}
+          >
+            {v.label}
+          </Link>
+        ))}
+      </nav>
+
       {tags.length > 0 && (
         <nav aria-label={t.filter} className="flex flex-wrap gap-2">
           <Link href={href()} className={chip(!tag)}>Alle</Link>
           {tags.map((x) => (
             <Link key={x.tag} href={href(x.tag)} className={chip(tag === x.tag)} aria-current={tag === x.tag ? "page" : undefined}>
-              {x.tag} <span className="opacity-60">{x.n}</span>
+              {x.tag} {!network && <span className="opacity-60">{x.n}</span>}
             </Link>
           ))}
         </nav>
       )}
 
-      <Card>
+      {network ? <NetworkTable rows={rows} tag={tag} params={params} /> : <Card>
         {rows.length === 0 && (
           <Empty>
             {query || tag
@@ -89,7 +104,7 @@ export async function ProviderPage({ params }: { params: Record<string, string |
             );
           })}
         </ul>
-      </Card>
+      </Card>}
     </div>
   );
 }
