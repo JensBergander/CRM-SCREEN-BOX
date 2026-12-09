@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { activities, companies, contacts, dealSuppliers, deals, networkMembers, networkProfiles, networkRequests, people } from "@/db/schema";
 import { addDaysIso, dateDe, todayIso } from "./format";
 import { graphPost, mailboxes } from "./graph";
-import { CONSENT_TEXT, ratesOf, splitTags, taxMissing, type ProfileData, type Rate } from "./network-fields";
+import { CONSENT_TEXT, ratesOf, serviceName, splitTags, taxMissing, type ProfileData, type Rate } from "./network-fields";
 import { compatibleNames, createContact, currentAt, selectContacts } from "./people";
 import distances from "./plz-entfernung.json";
 import { serviceTagOptions } from "./service-tags";
@@ -89,18 +89,33 @@ const SIGNATURE = `<table style="border-collapse:collapse;margin-top:24px;font-f
 <a href="https://screen-box.de" style="color:#1d1d1f"><b>screen-box.de</b></a> · <a href="mailto:office@screen-box.de" style="color:#1d1d1f">office@screen-box.de</a><br>Lohrweg 1 · 63741 Aschaffenburg</td></tr></table>`;
 
 // Reiner Text mit anklickbaren Links und Signatur; liegt danach in „Gesendet“
-export async function sendNetworkMail(to: string, subject: string, body: string) {
+export async function sendNetworkMail(to: string, subject: string, body: string, signature = true) {
   const from = mailboxes()[0];
   if (!from) throw new Error("Es ist kein Postfach eingerichtet (MAIL_MAILBOXES).");
   const html = esc(body).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#0071e3">${u}</a>`).replace(/\r?\n/g, "<br>");
   await graphPost(`/users/${encodeURIComponent(from)}/sendMail`, {
     message: {
       subject,
-      body: { contentType: "HTML", content: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1f">${html}</div>${SIGNATURE}` },
+      body: { contentType: "HTML", content: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1d1d1f">${html}</div>${signature ? SIGNATURE : ""}` },
       toRecipients: [{ emailAddress: { address: to } }],
     },
     saveToSentItems: true,
   });
+}
+
+// Kurze Mail an dich (office@), wenn ein Freelancer etwas abschickt. Bewusst ohne Preise und Steuerdaten.
+// Scheitert der Versand, bleibt es bei der Karte auf der Startseite; der Freelancer merkt davon nichts.
+async function notifyMe(companyId: number, subject: (name: string) => string, lines: string[]) {
+  const to = mailboxes()[0];
+  if (!to) return;
+  try {
+    const [c] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId));
+    const name = c?.name ?? "Ein Freelancer";
+    const link = `${process.env.APP_URL ?? "https://crm.screen-box.de"}/firmen/${companyId}#netzwerk`;
+    await sendNetworkMail(to, subject(name), [...lines.filter(Boolean), "", `Zum Profil im CRM:\n${link}`].join("\n"), false);
+  } catch (error) {
+    console.error("Netzwerk: Benachrichtigung nicht verschickt", error);
+  }
 }
 
 const longDate = (iso: string) => new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
@@ -272,6 +287,12 @@ export async function submitForm(token: string, data: ProfileData): Promise<{ st
     deletionRequestedAt: null,
   });
   if (!request.submittedAt) await db.insert(activities).values({ companyId, dealId: null, type: "notiz", body: "Netzwerk-Profil über den persönlichen Link ausgefüllt" });
+  const person = [data.vorname, data.nachname].filter(Boolean).join(" ");
+  await notifyMe(companyId, (name) => `${name} hat das Netzwerk-Profil ${request.submittedAt ? "geändert" : "ausgefüllt"}`, [
+    person && `Name: ${person}`,
+    `Leistungen: ${data.leistungen.map(serviceName).join(", ")}`,
+    changes.length ? `Abweichend von den Stammdaten im CRM: ${changes.map((c) => c.label).join(", ")}. Bitte im CRM übernehmen oder behalten.` : "",
+  ]);
   return { status: "ok", statusUrl: statusUrl(member.statusToken) };
 }
 
@@ -295,6 +316,8 @@ export async function answerStatus(token: string, action: (typeof STATUS_ACTIONS
     .where(eq(networkMembers.companyId, m.companyId));
   const body = { bleiben: "Möchte im Netzwerk bleiben", archivieren: "Hat das Netzwerk-Profil archiviert", loeschen: "Hat die Löschung des Netzwerk-Profils beantragt" }[action];
   await db.insert(activities).values({ companyId: m.companyId, dealId: null, type: "notiz", body });
+  if (action === "archivieren") await notifyMe(m.companyId, (name) => `${name} macht im Netzwerk gerade Pause`, ["Das Profil ist archiviert und steht nicht mehr in der Netzwerk-Liste."]);
+  if (action === "loeschen") await notifyMe(m.companyId, (name) => `${name} möchte aus dem Netzwerk gelöscht werden`, ["Gelöscht wird erst, wenn du im CRM auf „Profil löschen“ klickst."]);
   return true;
 }
 
